@@ -4,46 +4,52 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Happy Campers · Booking & Management demo</title>
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⛺</text></svg>">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='16' fill='%23f2b38f'/><path d='M4 26 L16 7 L28 26 Z' fill='%23173f31'/><path d='M16 7 L12.5 26 H19.5 Z' fill='%23b84a17'/></svg>">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;600;700&family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&display=swap">
   <link rel="stylesheet" href="css/styles.css">
 </head>
 <body>
-  <div class="demo-banner">Proof of concept. Data is stored only in this browser, and no payments are taken.</div>
-  <section class="hero">
-    <h1>⛺ Happy Campers</h1>
-    <p>A booking and visitor-registration system for campsites, cabins and lodges. It handles the admin side of stays, and leaves payments to whatever the site already uses.</p>
+  <div class="demo-banner">Proof of concept. Data stays in this browser, and no payments are taken.</div>
+  <section class="landing-hero">
+    <div id="scene"></div>
+    <div class="copy">
+      <h1>Bookings and the visitor register, <em>sorted</em>.</h1>
+      <p>Happy Campers runs the admin side of campsites, cabins and lodges: who's booked, who's on site, and who stayed. Payments stay with whatever you already use.</p>
+    </div>
   </section>
-  <section class="portal-cards grid grid-2">
-    <a class="card portal" href="guest.html">
-      <div class="icon">🏕️</div>
-      <h2>Guest booking site</h2>
-      <p class="muted">What a visitor sees on the campsite's website.</p>
+  <section class="portals">
+    <a class="portal guest" href="guest.html">
+      <span class="kicker">For guests</span>
+      <h2>Book a stay</h2>
+      <p class="muted">The booking page a campsite links to from its own website.</p>
       <ul>
-        <li>Search pitches, cabins and lodges by date and party size</li>
-        <li>Register the lead guest, party, and vehicle</li>
+        <li>Search by date and party size, then pick a pitch on the site map</li>
+        <li>Register the party and vehicle once, with ID left until check-in</li>
         <li>Look up a booking, check in online, or cancel</li>
       </ul>
-      <span class="btn">Open guest site →</span>
+      <span class="btn cta">Open the guest site</span>
     </a>
-    <a class="card portal" href="manager.html">
-      <div class="icon">📋</div>
-      <h2>Manager console</h2>
-      <p class="muted">What campsite staff use at the office.</p>
+    <a class="portal staff" href="manager.html">
+      <span class="kicker">For campsite staff</span>
+      <h2>Run the site</h2>
+      <p class="muted">The console reception uses through the day.</p>
       <ul>
-        <li>Today's arrivals, departures and approvals</li>
-        <li>Tape-chart calendar of every site</li>
-        <li>Visitor register with CSV export and erasure</li>
-        <li>Manage sites, closures and booking rules</li>
+        <li>Today's arrivals, departures and approvals on one screen</li>
+        <li>A calendar of every site, with drag to move a booking</li>
+        <li>Find any guest, booking or number plate from the top bar</li>
+        <li>Visitor register with export and erasure</li>
       </ul>
-      <span class="btn">Open manager console →</span>
+      <span class="btn">Open the manager console</span>
     </a>
   </section>
   <div class="wrap">
-    <div class="card">
-      <h3>How the demo works</h3>
-      <p class="muted small">Both halves share one database kept in your browser (localStorage). Make a booking on the guest site, then open the manager console and it will be waiting in today's list or on the calendar. You can reset the sample data at any time from <a href="manager.html#settings">Manager → Settings</a>.</p>
-    </div>
+    <h3>How the demo works</h3>
+    <p class="muted">Both halves share one database in your browser. Make a booking on the guest site, then open the manager console and it will be on today's board or the calendar. You can reset the sample data from <a href="manager.html#settings">Manager → Settings</a>.</p>
   </div>
-  <footer class="foot">Happy Campers POC · static site hosted on GitHub Pages</footer>
+  <footer class="foot">Happy Campers POC · static site on GitHub Pages</footer>
+  <script src="js/art.js"></script>
+  <script>document.getElementById('scene').innerHTML = HC_ART.scene();</script>
 </body>
 </html>

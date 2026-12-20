@@ -15,12 +15,20 @@
   const s = (b) => HC.site(db, b.siteId);
   const people = (b) => b.adults + b.children;
 
-  function toast(msg) {
+  function toast(msg, undo) {
+    document.querySelector('.toast')?.remove();
     const t = document.createElement('div');
-    t.className = 'toast'; t.textContent = msg;
+    t.className = 'toast'; t.setAttribute('role', 'status');
+    const span = document.createElement('span'); span.textContent = msg; t.appendChild(span);
+    if (undo) {
+      const btn = document.createElement('button'); btn.textContent = 'Undo';
+      btn.addEventListener('click', () => { t.remove(); undo(); });
+      t.appendChild(btn);
+    }
     document.body.appendChild(t);
-    setTimeout(() => t.remove(), 2400);
+    setTimeout(() => t.remove(), undo ? 6000 : 2600);
   }
+  document.getElementById('logo').innerHTML = HC_ART.logo(26);
 
   function refreshChrome() {
     document.getElementById('propName').textContent = db.settings.name;
@@ -69,21 +77,22 @@
         </div>`;
       app.innerHTML = `
         <div class="spread"><h1>Today · ${HC.pretty(t, { weekday: 'long', day: 'numeric', month: 'long' })}</h1></div>
-        <div class="grid grid-stats">
-          <div class="card stat"><div class="n">${onSite.reduce((n, b) => n + people(b), 0)}</div><div class="l">Guests on site</div></div>
-          <div class="card stat"><div class="n">${arrivals.length}</div><div class="l">Arrivals today</div></div>
-          <div class="card stat"><div class="n">${departures.length}</div><div class="l">Departures today</div></div>
-          <div class="card stat"><div class="n">${occ(t)}%</div><div class="l">Occupancy tonight</div></div>
-          <div class="card stat"><div class="n">${pending.length}</div><div class="l">Awaiting approval</div></div>
+        <div class="kpis">
+          <div class="kpi"><div class="n">${onSite.reduce((n, b) => n + people(b), 0)}</div><div class="l">Guests on site</div></div>
+          <div class="kpi ${arrivals.filter((b) => b.status !== 'checked_in').length ? 'attention' : ''}"><div class="n">${arrivals.filter((b) => b.status !== 'checked_in').length}<span class="muted" style="font-size:1rem"> / ${arrivals.length}</span></div><div class="l">Still to arrive today</div></div>
+          <div class="kpi"><div class="n">${departures.length}</div><div class="l">Still to leave today</div></div>
+          <div class="kpi"><div class="n">${occ(t)}%</div><div class="l">Booked tonight</div></div>
+          <div class="kpi ${pending.length ? 'attention' : ''}"><div class="n">${pending.length}</div><div class="l">Waiting for approval</div></div>
         </div>
         ${overdue.length ? `<div class="alert error">${overdue.length} confirmed booking(s) should have arrived already. Check them in or mark as no-show: ${overdue.map((b) => `<a href="#" data-open="${b.id}">${esc(b.ref)}</a>`).join(', ')}</div>` : ''}
         <div class="grid grid-2" style="margin-top:1rem">
-          <div class="card"><h3>Arrivals</h3>${arrivals.map((b) => row(b, b.status === 'checked_in' ? badge('checked_in') : `<button class="btn small" data-act="checked_in" data-id="${b.id}">Check in</button>`)).join('') || '<div class="empty">No arrivals today.</div>'}</div>
-          <div class="card"><h3>Departures</h3>${departures.map((b) => row(b, `<button class="btn small" data-act="checked_out" data-id="${b.id}">Check out</button>`)).join('') || '<div class="empty">No departures today.</div>'}</div>
-          <div class="card"><h3>Awaiting approval</h3>${pending.slice(0, 5).map((b) => row(b, `<button class="btn small" data-act="confirmed" data-id="${b.id}">Approve</button><button class="btn small danger" data-act="cancelled" data-id="${b.id}">Decline</button>`)).join('') || '<div class="empty">Nothing waiting.</div>'}${pending.length > 5 ? `<p class="small"><a href="#bookings" id="allPending">See all ${pending.length} pending →</a></p>` : ''}</div>
-          <div class="card"><h3>Occupancy, next 14 nights</h3>
-            <div class="bars-wrap"><div class="bars">${next14.map((d) => `<div class="bar" style="height:${Math.max(2, occ(d))}%" title="${HC.pretty(d)}: ${occ(d)}%"><span>${HC.parse(d).getDate()}</span></div>`).join('')}</div></div>
-            <p class="muted small">Share of open sites booked each night.</p>
+          <div class="card"><div class="panel-head"><h2 class="h3">Arrivals</h2><span class="n">${arrivals.length}</span></div>${arrivals.map((b) => row(b, b.status === 'checked_in' ? badge('checked_in') : `<button class="btn small" data-checkin="${b.id}">Check in</button>`)).join('') || '<div class="empty">No arrivals today. Walk-ins can be added with New booking.</div>'}</div>
+          <div class="card"><div class="panel-head"><h2 class="h3">Departures</h2><span class="n">${departures.length}</span></div>${departures.map((b) => row(b, `<button class="btn small" data-act="checked_out" data-id="${b.id}">Check out</button>`)).join('') || '<div class="empty">Nobody is due to leave today.</div>'}</div>
+          <div class="card"><div class="panel-head"><h2 class="h3">Waiting for approval</h2><span class="n">${pending.length}</span></div>${pending.slice(0, 5).map((b) => row(b, `<button class="btn small" data-act="confirmed" data-id="${b.id}">Approve</button><button class="btn small danger" data-act="cancelled" data-id="${b.id}">Decline</button>`)).join('') || '<div class="empty">Nothing to approve. Online bookings confirm automatically unless approval is switched on in Settings.</div>'}${pending.length > 5 ? `<p class="small"><a href="#bookings" id="allPending">See all ${pending.length} pending →</a></p>` : ''}</div>
+          <div class="card"><h2 class="h3">Booked, next 14 nights</h2>
+            <div class="bars">${next14.map((d) => `<div class="bar ${[0, 6].includes(HC.parse(d).getDay()) ? 'weekend' : ''}" style="height:${Math.max(2, occ(d))}%" title="${HC.pretty(d)}: ${occ(d)}%"></div>`).join('')}</div>
+            <div class="bar-labels" aria-hidden="true">${next14.map((d) => `<span>${HC.parse(d).getDate()}</span>`).join('')}</div>
+            <p class="muted small">Share of open sites booked each night. Darker bars are weekends.</p>
           </div>
         </div>`;
       document.getElementById('allPending')?.addEventListener('click', () => { filters.status = 'pending'; });
@@ -98,20 +107,23 @@
       const rows = db.sites.map((site) => {
         const bs = db.bookings.filter((b) => b.siteId === site.id && HC.HOLDING.includes(b.status) && b.arrive < end && b.depart > calStart);
         let cells = '';
+        if (site.status !== 'active') {
+          const inWindow = bs.length ? ` · ${bs.length} booking(s) need moving` : '';
+          cells = `<td class="closed" colspan="${days}">Closed${site.notes ? `: ${esc(site.notes)}` : ''}${inWindow}</td>`;
+          return `<tr><th class="site-col">${esc(site.name)}<br><span class="small">${esc(HC.SITE_TYPES[site.type])} · sleeps ${site.capacity}</span></th>${cells}</tr>`;
+        }
         for (let i = 0; i < days;) {
           const d = range[i];
           const b = bs.find((x) => x.arrive <= d && d < x.depart);
           if (b) {
             const span = Math.min(HC.nights(d, b.depart), days - i);
-            cells += `<td colspan="${span}"><div class="chip ${b.status}" data-open="${b.id}" title="${esc(b.ref)} · ${esc(HC.guestName(g(b)))} · ${HC.pretty(b.arrive)} → ${HC.pretty(b.depart)}">${esc(g(b)?.lastName || '')} · ${people(b)}</div></td>`;
+            cells += `<td colspan="${span}"><div class="chip ${b.status}" data-open="${b.id}" ${b.status === 'checked_out' ? '' : `draggable="true" data-drag="${b.id}"`} title="${esc(b.ref)} · ${esc(HC.guestName(g(b)))} · ${HC.pretty(b.arrive)} → ${HC.pretty(b.depart)}">${esc(g(b)?.lastName || '')} · ${people(b)}</div></td>`;
             i += span;
-          } else if (site.status !== 'active') {
-            cells += `<td class="blocked" title="${esc(site.notes || 'Closed')}"></td>`; i++;
           } else {
             cells += `<td class="free" data-new-site="${esc(site.id)}" data-new-date="${d}" title="New booking: ${esc(site.name)} from ${HC.pretty(d)}"></td>`; i++;
           }
         }
-        return `<tr><th class="site-col">${esc(site.name)}<br><span class="muted small">${esc(HC.SITE_TYPES[site.type])} · ${site.capacity}</span></th>${cells}</tr>`;
+        return `<tr><th class="site-col">${esc(site.name)}<br><span class="small">${esc(HC.SITE_TYPES[site.type])} · sleeps ${site.capacity}</span></th>${cells}</tr>`;
       }).join('');
       app.innerHTML = `
         <div class="spread">
@@ -122,7 +134,7 @@
             <button class="btn secondary small" id="next">1 week →</button>
           </div>
         </div>
-        <p class="muted small">Click a booking to open it, or an empty cell to start a booking there.</p>
+        <p class="muted small">Click a booking to open it. Drag it to another site or day to move it (guests already on site can only change site). Click an empty cell to book there.</p>
         <div class="card table-wrap" style="padding:0">
           <table class="tape" style="width:${160 + days * 46}px">
             <colgroup><col class="site">${range.map(() => '<col class="day">').join('')}</colgroup>
@@ -138,13 +150,14 @@
           <span><i style="background:var(--info)"></i>Confirmed</span>
           <span><i style="background:var(--forest-2)"></i>Checked in</span>
           <span><i style="background:#9aa39e"></i>Checked out</span>
-          <span><i style="background:#f5e3df"></i>Closed for maintenance</span>
+          <span><i style="background:#eceae6;border:1px solid #c9c6bf"></i>Closed</span>
         </div>`;
       document.getElementById('prev').onclick = () => { calStart = HC.addDays(calStart, -7); route(); };
       document.getElementById('next').onclick = () => { calStart = HC.addDays(calStart, 7); route(); };
       document.getElementById('todayBtn').onclick = () => { calStart = HC.addDays(HC.today(), -2); route(); };
       app.querySelectorAll('[data-new-site]').forEach((td) => td.addEventListener('click', () =>
         bookingForm({ siteId: td.dataset.newSite, arrive: td.dataset.newDate, depart: HC.addDays(td.dataset.newDate, 2) })));
+      bindDrag();
       bindCommon();
     },
 
@@ -272,10 +285,10 @@
       app.innerHTML = `
         <h1>Plan & billing</h1>
         <div class="alert info">This is what the campsite pays to use Happy Campers, not guest payments. It's based on how many people the site can hold. Up to ${P.FREE_HEADS} heads is free. Above that, every head is charged at ${P.formatZAR(P.RATE_ZAR)} a month.</div>
-        <div class="grid grid-stats">
-          <div class="card stat"><div class="n">${heads}</div><div class="l">Maximum occupancy (heads)</div></div>
-          <div class="card stat"><div class="n">${P.formatZAR(st.fee)}</div><div class="l">Fee for ${now.toLocaleDateString(undefined, { month: 'long' })}</div></div>
-          <div class="card stat"><div class="n">${P.formatZAR(P.monthlyFee(P.FREE_HEADS + 1))}</div><div class="l">Fee at ${P.FREE_HEADS + 1} heads, for comparison</div></div>
+        <div class="kpis">
+          <div class="kpi"><div class="n">${heads}</div><div class="l">Maximum occupancy (heads)</div></div>
+          <div class="kpi"><div class="n">${P.formatZAR(st.fee)}</div><div class="l">Fee for ${now.toLocaleDateString(undefined, { month: 'long' })}</div></div>
+          <div class="kpi"><div class="n">${P.formatZAR(P.monthlyFee(P.FREE_HEADS + 1))}</div><div class="l">Fee at ${P.FREE_HEADS + 1} heads, for comparison</div></div>
         </div>
         <div class="card table-wrap" style="margin-top:1rem">
           <h3>Capacity by unit</h3>
@@ -332,7 +345,128 @@
     },
   };
   // Billing nav entry is added here so the HTML stays simple.
-  document.querySelector('[data-view="settings"]').insertAdjacentHTML('beforebegin', '<a href="#billing" data-view="billing">💳 Plan & billing</a>');
+  document.querySelector('[data-view="settings"]').insertAdjacentHTML('beforebegin', '<a href="#billing" data-view="billing">Plan & billing</a>');
+
+  // ---------- calendar drag to move ----------
+  function bindDrag() {
+    let dragging = null;
+    // Guests already on site can only change pitch, not dates. Others can't be moved into the past.
+    const target = (td) => {
+      const n = HC.nights(dragging.arrive, dragging.depart);
+      if (dragging.status === 'checked_in') return { siteId: td.dataset.newSite, arrive: dragging.arrive, depart: dragging.depart };
+      return { siteId: td.dataset.newSite, arrive: td.dataset.newDate, depart: HC.addDays(td.dataset.newDate, n) };
+    };
+    const canDrop = (td) => {
+      if (!dragging || !td?.dataset.newSite) return false;
+      const t = target(td);
+      const site = HC.site(db, t.siteId);
+      if (dragging.status === 'checked_in' ? t.siteId === dragging.siteId : t.arrive < HC.today()) return false;
+      return site.capacity >= people(dragging) && HC.isAvailable(db, site.id, t.arrive, t.depart, dragging.id);
+    };
+    app.querySelectorAll('[data-drag]').forEach((chip) => {
+      chip.addEventListener('dragstart', (e) => {
+        dragging = db.bookings.find((b) => b.id === chip.dataset.drag);
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', dragging.id);
+        chip.classList.add('dragging');
+      });
+      chip.addEventListener('dragend', () => { chip.classList.remove('dragging'); dragging = null; app.querySelectorAll('.drop-ok,.drop-bad').forEach((x) => x.classList.remove('drop-ok', 'drop-bad')); });
+    });
+    app.querySelectorAll('td.free').forEach((td) => {
+      td.addEventListener('dragover', (e) => {
+        const ok = canDrop(td);
+        td.classList.toggle('drop-ok', ok); td.classList.toggle('drop-bad', !ok);
+        if (ok) e.preventDefault();
+      });
+      td.addEventListener('dragleave', () => td.classList.remove('drop-ok', 'drop-bad'));
+      td.addEventListener('drop', (e) => {
+        e.preventDefault();
+        if (!canDrop(td)) return;
+        const b = dragging;
+        const before = { siteId: b.siteId, arrive: b.arrive, depart: b.depart };
+        Object.assign(b, target(td));
+        HC.log(b, `Moved on calendar: ${before.siteId} ${before.arrive} → ${b.siteId} ${b.arrive}`);
+        HC.save(db); route();
+        toast(`${b.ref} moved to ${HC.site(db, b.siteId).name}, ${HC.pretty(b.arrive)}`, () => {
+          if (!HC.isAvailable(db, before.siteId, before.arrive, before.depart, b.id)) { toast('Can\'t undo: the old slot has been taken.'); return; }
+          Object.assign(b, before); HC.log(b, 'Move undone'); commit('Move undone');
+        });
+      });
+    });
+  }
+
+  // ---------- fast check-in ----------
+  function quickCheckIn(b) {
+    const guest = g(b);
+    if (b.onlineCheckIn && guest?.idNumber) { act(b, 'checked_in'); return; }
+    const m = modal(`
+      <h2>Check in ${esc(HC.guestName(guest))}</h2>
+      <p class="muted">${esc(s(b).name)} · ${people(b)} guests · leaves ${HC.pretty(b.depart)}</p>
+      <form id="qci">
+        <div class="row">
+          <div class="field"><label for="qIdType">ID seen</label><select id="qIdType" name="idType">${['Passport', 'Driving licence', 'National ID'].map((t) => `<option ${guest?.idType === t ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+          <div class="field"><label for="qIdNumber">ID number</label><input id="qIdNumber" name="idNumber" value="${esc(guest?.idNumber || '')}" autofocus></div>
+        </div>
+        <div class="field"><label for="qPlate">Number plate</label><input id="qPlate" name="vehicleReg" value="${esc(b.vehicleReg || '')}"></div>
+        ${b.requests ? `<div class="alert info">Request: ${esc(b.requests)}</div>` : ''}
+        <div class="actions"><button class="btn" type="submit">Check in</button><button class="btn secondary" type="button" id="qciSkip">Check in without ID</button></div>
+      </form>`);
+    m.querySelector('#qIdNumber').focus();
+    const finish = (withId) => {
+      const f = m.querySelector('#qci');
+      if (withId && guest) Object.assign(guest, { idType: f.idType.value, idNumber: f.idNumber.value.trim() || guest.idNumber });
+      b.vehicleReg = f.vehicleReg.value.trim();
+      closeModal(); act(b, 'checked_in');
+    };
+    m.querySelector('#qci').addEventListener('submit', (e) => { e.preventDefault(); finish(true); });
+    m.querySelector('#qciSkip').addEventListener('click', () => finish(false));
+  }
+
+  // ---------- quick find ----------
+  (() => {
+    const input = document.getElementById('qf');
+    const box = document.getElementById('qfResults');
+    let items = [], on = 0;
+    const draw = () => {
+      const q = input.value.trim().toLowerCase();
+      if (!q) { box.classList.add('hidden'); return; }
+      const norm = (x) => String(x || '').toLowerCase().replace(/\s+/g, '');
+      const qn = q.replace(/\s+/g, '');
+      const bookings = db.bookings.filter((b) => {
+        const gg = g(b);
+        return norm(b.ref).includes(qn) || HC.guestName(gg).toLowerCase().includes(q) || norm(b.vehicleReg).includes(qn) || (gg?.email || '').includes(q) || norm(gg?.phone).includes(qn);
+      }).sort((a, b) => Math.abs(HC.nights(HC.today(), a.arrive)) - Math.abs(HC.nights(HC.today(), b.arrive))).slice(0, 6);
+      const guests = db.guests.filter((x) => HC.guestName(x).toLowerCase().includes(q) || (x.email || '').includes(q) || norm(x.vehicleReg).includes(qn)).slice(0, 4);
+      items = [...bookings.map((b) => ({ kind: 'b', b })), ...guests.map((x) => ({ kind: 'g', x }))];
+      on = 0;
+      box.innerHTML = items.length ? `
+        ${bookings.length ? '<div class="grp">Bookings</div>' : ''}
+        ${bookings.map((b, i) => `<button type="button" data-i="${i}" class="${i === 0 ? 'on' : ''}"><span><strong>${esc(b.ref)}</strong> ${esc(HC.guestName(g(b)))} · ${esc(s(b)?.name)}</span><span>${badge(b.status)} <span class="muted small">${HC.pretty(b.arrive)}</span></span></button>`).join('')}
+        ${guests.length ? '<div class="grp">Visitors</div>' : ''}
+        ${guests.map((x, j) => `<button type="button" data-i="${bookings.length + j}"><span>${esc(HC.guestName(x))}</span><span class="muted small">${esc(x.email)}</span></button>`).join('')}`
+        : '<div class="none">No booking, visitor or plate matches.</div>';
+      box.classList.remove('hidden');
+      box.querySelectorAll('[data-i]').forEach((btn) => btn.addEventListener('mousedown', (e) => { e.preventDefault(); openItem(+btn.dataset.i); }));
+    };
+    const openItem = (i) => {
+      const it = items[i]; if (!it) return;
+      box.classList.add('hidden'); input.value = ''; input.blur();
+      it.kind === 'b' ? bookingModal(it.b) : guestModal(it.x);
+    };
+    input.addEventListener('input', draw);
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault(); if (!items.length) return;
+        on = (on + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length;
+        box.querySelectorAll('[data-i]').forEach((btn) => btn.classList.toggle('on', +btn.dataset.i === on));
+      } else if (e.key === 'Enter') { e.preventDefault(); openItem(on); }
+      else if (e.key === 'Escape') { input.value = ''; box.classList.add('hidden'); input.blur(); }
+    });
+    input.addEventListener('blur', () => setTimeout(() => box.classList.add('hidden'), 100));
+    document.addEventListener('keydown', (e) => {
+      if (e.key === '/' && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) { e.preventDefault(); input.focus(); }
+    });
+  })();
 
   // ---------- shared bindings ----------
   function bindCommon() {
@@ -340,6 +474,7 @@
       e.preventDefault(); e.stopPropagation();
       bookingModal(db.bookings.find((b) => b.id === el.dataset.open));
     }));
+    app.querySelectorAll('[data-checkin]').forEach((el) => el.addEventListener('click', () => quickCheckIn(db.bookings.find((x) => x.id === el.dataset.checkin))));
     app.querySelectorAll('[data-act]').forEach((el) => el.addEventListener('click', () => {
       const b = db.bookings.find((x) => x.id === el.dataset.id);
       act(b, el.dataset.act);
@@ -389,6 +524,7 @@
       if (btn.dataset.to === 'confirmed' && b.status !== 'pending' && !HC.isAvailable(db, b.siteId, b.arrive, b.depart, b.id)) {
         toast('That site has been rebooked for those dates. Edit the booking to move it.'); return;
       }
+      if (btn.dataset.to === 'checked_in') { quickCheckIn(b); return; }
       act(b, btn.dataset.to); bookingModal(b);
     }));
     m.querySelector('#edit')?.addEventListener('click', () => bookingForm(b));

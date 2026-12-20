@@ -4,8 +4,8 @@ A two-sided proof of concept for campsites, cabins and lodges. It handles **book
 
 | Demo | Who it's for | What it shows |
 |---|---|---|
-| `guest.html` | Visitors | Search by dates, party size and stay type; pick a site; register the lead guest, party and vehicle; get a reference; look up, check in online or cancel. |
-| `manager.html` | Campsite staff | Today board (arrivals, departures, approvals, occupancy), tape-chart calendar, bookings list, visitor register with CSV export and erasure, sites and closures, Plan & billing, settings. |
+| `guest.html` | Visitors | Search by dates and party size; filter by stay type and amenities; pick from a list or an interactive site map; register the lead guest, party and vehicle with inline validation; get a reference and calendar file; look up, check in online or cancel. |
+| `manager.html` | Campsite staff | Quick find (press `/`) for bookings, guests and number plates; today board with fast check-in; tape-chart calendar with drag to move and undo; bookings list; visitor register with CSV export and erasure; sites and closures; Plan & billing; settings. |
 
 ## How it works
 
@@ -13,6 +13,10 @@ A two-sided proof of concept for campsites, cabins and lodges. It handles **book
 - Both halves share one "database" in the browser's `localStorage` (`js/store.js`), so a booking made on the guest site shows up in the manager console in the same browser.
 - Sample data is generated relative to today, so the demo always looks live. Reset it from **Manager → Settings**.
 - `js/pricing.js` is the subscription model: billed on the campsite's maximum occupancy, free up to 15 heads, then R1 per head per month for every head. **Manager → Plan & billing** shows it for the open sites.
+
+## Design
+
+Type is Bricolage Grotesque (display) and Public Sans (text). Colours are pine, ember for the main action, and lake for confirmed bookings, on cool neutrals. Pages were checked with the [Impeccable](https://impeccable.style) detector (`npx impeccable detect http://localhost:8000/manager.html`).
 
 ## Run locally
 

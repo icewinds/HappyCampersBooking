@@ -5,28 +5,33 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Manager console · Happy Campers</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📋</text></svg>">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;600;700&family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&display=swap">
   <link rel="stylesheet" href="css/styles.css">
 </head>
 <body>
   <div class="demo-banner">Demo manager console. In production this sits behind staff sign-in.</div>
   <header class="topbar">
-    <a class="brand" href="index.html"><span class="brand-mark">📋</span><span><span id="propName">Happy Campers</span> · Manager</span></a>
+    <a class="brand" href="index.html"><span id="logo"></span><span><span id="propName">Happy Campers</span> · Manager</span></a>
+    <div class="quickfind"><label for="qf" class="sr-only">Find a booking, guest or number plate</label><input id="qf" type="search" autocomplete="off" placeholder="Find booking, guest or plate  ( / )"><div class="qf-results hidden" id="qfResults" role="listbox"></div></div>
     <nav>
-      <button id="newBookingTop" type="button">+ New booking</button>
+      <button id="newBookingTop" class="link" type="button">+ New booking</button>
       <a href="guest.html">Guest site ↗</a>
     </nav>
   </header>
   <div class="mgr">
     <aside class="side" id="side">
-      <a href="#dashboard" data-view="dashboard">🏠 Today</a>
-      <a href="#calendar" data-view="calendar">🗓️ Calendar</a>
-      <a href="#bookings" data-view="bookings">📒 Bookings <span class="count hidden" id="pendingCount"></span></a>
-      <a href="#visitors" data-view="visitors">🧑‍🤝‍🧑 Visitor register</a>
-      <a href="#sites" data-view="sites">🌲 Sites & units</a>
-      <a href="#settings" data-view="settings">⚙️ Settings</a>
+      <a href="#dashboard" data-view="dashboard">Today</a>
+      <a href="#calendar" data-view="calendar">Calendar</a>
+      <a href="#bookings" data-view="bookings">Bookings <span class="count hidden" id="pendingCount"></span></a>
+      <a href="#visitors" data-view="visitors">Visitor register</a>
+      <a href="#sites" data-view="sites">Sites & units</a>
+      <a href="#settings" data-view="settings">Settings</a>
     </aside>
     <main class="main" id="app"></main>
   </div>
+  <script src="js/art.js"></script>
   <script src="js/store.js"></script>
   <script src="js/manager.js"></script>
 </body>
