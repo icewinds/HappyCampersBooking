@@ -34,3 +34,7 @@ GitHub Pages needs the repository to be public, or a paid GitHub plan for privat
 ## Moving past the POC
 
 `js/store.js` is the only file that touches storage. Swap its functions for calls to a real API (for example Supabase/Postgres with row-level security per campsite) and add staff sign-in, and the UI can stay as it is.
+
+## Campsite finder (find.html)
+
+Guests pick a starting town or share their location, set a minimum and maximum drive time, and see campsites closest first. The other listings are real Western Cape campsites shown as **demo listings only**: they are not partners, show no booking button, and link to Google Maps. Drive times are estimates (straight-line distance x 1.3 at 80 km/h); a production version would use a routing service.
