@@ -327,7 +327,7 @@
     async billing() {
       app.innerHTML = '<h1>Plan & billing</h1><p class="muted">Loading…</p>';
       let P;
-      try { P = await import('./pricing.js'); } catch (e) { app.innerHTML = `<div class="alert error">Could not load pricing module: ${esc(e.message)}</div>`; return; }
+      try { P = await import('./pricing.js?v=dev'); } catch (e) { app.innerHTML = `<div class="alert error">Could not load pricing module: ${esc(e.message)}</div>`; return; }
       // Billing is on maximum occupancy: every open site counts at its full capacity.
       const open = db.sites.filter((x) => x.status === 'active');
       const groups = {};
