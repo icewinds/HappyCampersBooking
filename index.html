@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Happy Campers · Booking & Management demo</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⛺</text></svg>">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <div class="demo-banner">Proof of concept. Data is stored only in this browser, and no payments are taken.</div>
+  <section class="hero">
+    <h1>⛺ Happy Campers</h1>
+    <p>A booking and visitor-registration system for campsites, cabins and lodges. It handles the admin side of stays, and leaves payments to whatever the site already uses.</p>
+  </section>
+  <section class="portal-cards grid grid-2">
+    <a class="card portal" href="guest.html">
+      <div class="icon">🏕️</div>
+      <h2>Guest booking site</h2>
+      <p class="muted">What a visitor sees on the campsite's website.</p>
+      <ul>
+        <li>Search pitches, cabins and lodges by date and party size</li>
+        <li>Register the lead guest, party, and vehicle</li>
+        <li>Look up a booking, check in online, or cancel</li>
+      </ul>
+      <span class="btn">Open guest site →</span>
+    </a>
+    <a class="card portal" href="manager.html">
+      <div class="icon">📋</div>
+      <h2>Manager console</h2>
+      <p class="muted">What campsite staff use at the office.</p>
+      <ul>
+        <li>Today's arrivals, departures and approvals</li>
+        <li>Tape-chart calendar of every site</li>
+        <li>Visitor register with CSV export and erasure</li>
+        <li>Manage sites, closures and booking rules</li>
+      </ul>
+      <span class="btn">Open manager console →</span>
+    </a>
+  </section>
+  <div class="wrap">
+    <div class="card">
+      <h3>How the demo works</h3>
+      <p class="muted small">Both halves share one database kept in your browser (localStorage). Make a booking on the guest site, then open the manager console and it will be waiting in today's list or on the calendar. You can reset the sample data at any time from <a href="manager.html#settings">Manager → Settings</a>.</p>
+    </div>
+  </div>
+  <footer class="foot">Happy Campers POC · static site hosted on GitHub Pages</footer>
+</body>
+</html>

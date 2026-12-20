@@ -1,0 +1,288 @@
+/*
+ * Happy Campers demo data layer.
+ *
+ * This proof of concept has no server: everything lives in the browser's
+ * localStorage under one key, so the guest site and the manager console
+ * (same origin) share the same "database". In a real deployment this module
+ * is the seam where calls to a backend API would go.
+ */
+const HC = (() => {
+  const KEY = 'happy-campers-demo-v1';
+
+  // ---------- date helpers (dates are local 'YYYY-MM-DD' strings) ----------
+  const pad = (n) => String(n).padStart(2, '0');
+  const fmt = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const parse = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+  const today = () => fmt(new Date());
+  const addDays = (s, n) => { const d = parse(s); d.setDate(d.getDate() + n); return fmt(d); };
+  const nights = (a, b) => Math.round((parse(b) - parse(a)) / 86400000);
+  const pretty = (s, opts = { weekday: 'short', day: 'numeric', month: 'short' }) =>
+    parse(s).toLocaleDateString(undefined, opts);
+
+  // ---------- misc helpers ----------
+  const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) =>
+    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const uid = (p) => `${p}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
+  const makeRef = (db) => {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    let ref;
+    do {
+      ref = 'HC-' + Array.from({ length: 5 }, () => chars[Math.floor(Math.random() * chars.length)]).join('');
+    } while (db.bookings.some((b) => b.ref === ref));
+    return ref;
+  };
+
+  const SITE_TYPES = {
+    tent: 'Tent pitch',
+    rv: 'RV / caravan',
+    cabin: 'Cabin',
+    glamping: 'Glamping',
+    lodge: 'Lodge',
+  };
+
+  const STATUS = {
+    pending: 'Pending approval',
+    confirmed: 'Confirmed',
+    checked_in: 'Checked in',
+    checked_out: 'Checked out',
+    cancelled: 'Cancelled',
+    no_show: 'No-show',
+  };
+  // Statuses that hold a site (block availability).
+  const HOLDING = ['pending', 'confirmed', 'checked_in', 'checked_out'];
+
+  // ---------- seed data ----------
+  function rng(seed) { // mulberry32, so the demo looks the same every reset
+    return () => {
+      seed |= 0; seed = (seed + 0x6d2b79f5) | 0;
+      let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function seed() {
+    const r = rng(42);
+    const pick = (a) => a[Math.floor(r() * a.length)];
+    const sites = [
+      ['T1', 'Riverside 1', 'tent', 4, 220, ['River view', 'Fire pit']],
+      ['T2', 'Riverside 2', 'tent', 4, 220, ['River view', 'Fire pit']],
+      ['T3', 'Meadow 3', 'tent', 6, 200, ['Picnic table', 'Near showers']],
+      ['T4', 'Meadow 4', 'tent', 6, 200, ['Picnic table', 'Near showers']],
+      ['T5', 'Woodland 5', 'tent', 2, 180, ['Secluded', 'Hammock posts']],
+      ['R1', 'Hook-up 1', 'rv', 6, 380, ['Electric 16A', 'Water', 'Grey waste']],
+      ['R2', 'Hook-up 2', 'rv', 6, 380, ['Electric 16A', 'Water', 'Grey waste']],
+      ['R3', 'Hook-up 3', 'rv', 6, 420, ['Electric 32A', 'Water', 'Sewer', 'Hardstanding']],
+      ['R4', 'Hook-up 4', 'rv', 4, 350, ['Electric 16A', 'Grass']],
+      ['C1', 'Pine Cabin', 'cabin', 4, 850, ['Bunk beds', 'Kitchenette', 'Deck']],
+      ['C2', 'Oak Cabin', 'cabin', 5, 950, ['Double + bunks', 'Kitchenette', 'Wood stove']],
+      ['C3', 'Birch Cabin', 'cabin', 2, 750, ['Double bed', 'Lake view']],
+      ['G1', 'Bell Tent Aurora', 'glamping', 4, 1100, ['Real beds', 'Fire pit', 'Fairy lights']],
+      ['L1', 'Lakeside Lodge', 'lodge', 8, 1800, ['3 bedrooms', 'Full kitchen', 'Hot tub', 'Pet friendly']],
+    ].map(([id, name, type, capacity, rate, amenities]) => ({
+      id, name, type, capacity, rate, amenities, status: 'active', notes: '',
+    }));
+    sites[4].status = 'maintenance';
+    sites[4].notes = 'Drainage work until further notice';
+
+    const first = ['Ava', 'Liam', 'Noah', 'Mia', 'Zara', 'Ethan', 'Chloe', 'Lucas', 'Amara', 'Oliver', 'Isla', 'Mateo',
+      'Sofia', 'Kai', 'Leah', 'Thabo', 'Priya', 'Jack', 'Elena', 'Finn', 'Nadia', 'Owen', 'Hana', 'Ruben'];
+    const last = ['Smith', 'Naidoo', 'Murphy', 'Okafor', 'Jensen', 'Garcia', 'Walsh', 'Botha', 'Kim', 'Rossi',
+      'Patel', 'Dubois', 'Evans', 'Nkosi', 'Novak', 'Clarke'];
+    const countries = ['South Africa', 'South Africa', 'South Africa', 'Namibia', 'Botswana', 'United Kingdom', 'Germany', 'Netherlands'];
+    const guests = Array.from({ length: 24 }, (_, i) => {
+      const f = first[i], l = pick(last);
+      return {
+        id: `g${i + 1}`,
+        firstName: f, lastName: l,
+        email: `${f}.${l}${i}@example.com`.toLowerCase(),
+        phone: `+27 8${Math.floor(r() * 4) + 1} ${String(1000000 + Math.floor(r() * 8999999)).slice(0, 3)} ${String(1000 + Math.floor(r() * 8999))}`,
+        address: `${10 + Math.floor(r() * 180)} ${pick(['High St', 'Mill Lane', 'Park Rd', 'Church St', 'Station Rd'])}`,
+        country: pick(countries),
+        idType: pick(['Passport', 'Driving licence', 'National ID']),
+        idNumber: Math.random().toString(36).slice(2, 10).toUpperCase(),
+        vehicleReg: r() > 0.25 ? `${pick(['AB', 'KX', 'LM', 'YT', 'GP'])}${10 + Math.floor(r() * 89)} ${pick(['XYZ', 'HCP', 'RVN', 'TNT'])}` : '',
+        marketingConsent: r() > 0.5,
+        notes: '',
+        createdAt: new Date().toISOString(),
+      };
+    });
+
+    const t = today();
+    const bookings = [];
+    let gi = 0;
+    sites.forEach((s, si) => {
+      if (s.status !== 'active') return;
+      let day = -8 + (si % 4);
+      while (day < 30) {
+        day += Math.floor(r() * 4); // gap
+        const len = 1 + Math.floor(r() * (s.type === 'lodge' || s.type === 'cabin' ? 6 : 4));
+        const arrive = addDays(t, day), depart = addDays(t, day + len);
+        if (day >= 30) break;
+        const g = guests[gi++ % guests.length];
+        let status;
+        if (depart < t) status = r() > 0.08 ? 'checked_out' : 'no_show';
+        else if (arrive < t) status = 'checked_in';
+        else if (arrive === t) status = 'confirmed';
+        else { const x = r(); status = x < 0.08 ? 'pending' : x < 0.13 ? 'cancelled' : 'confirmed'; }
+        const adults = Math.max(1, Math.min(s.capacity, 1 + Math.floor(r() * 3)));
+        const children = Math.max(0, Math.min(s.capacity - adults, Math.floor(r() * 3)));
+        bookings.push({
+          id: `b${bookings.length + 1}`,
+          ref: `HC-${(10000 + bookings.length * 7919).toString(36).toUpperCase().slice(-5)}`,
+          siteId: s.id, guestId: g.id, arrive, depart, adults, children,
+          pets: r() > 0.8 ? 1 : 0,
+          party: [],
+          vehicleReg: g.vehicleReg,
+          eta: pick(['14:00', '15:30', '17:00', '19:00', '']),
+          requests: r() > 0.7 ? pick(['Late arrival, please leave map at gate', 'Celebrating a birthday', 'Need a spot near the toilets', 'Bringing a small dog']) : '',
+          source: pick(['online', 'online', 'online', 'phone', 'walk-in']),
+          status,
+          onlineCheckIn: status === 'checked_in' || (status === 'confirmed' && r() > 0.5),
+          notes: '',
+          createdAt: addDays(t, day - 10 - Math.floor(r() * 30)) + 'T10:00:00',
+          history: [{ at: new Date().toISOString(), what: 'Created (demo seed)' }],
+        });
+        day += len;
+      }
+    });
+
+    return {
+      version: 1,
+      settings: {
+        name: 'Happy Campers',
+        currency: 'R',
+        tagline: 'Riverside camping, cabins & lodges',
+        checkInTime: '14:00',
+        checkOutTime: '11:00',
+        requireApproval: false,
+        maxNights: 14,
+        houseRules: 'Quiet hours 22:00 to 07:00. One car per pitch. Dogs on leads. Fires in fire pits only.',
+        retentionMonths: 24,
+      },
+      sites, guests, bookings,
+    };
+  }
+
+  // ---------- persistence ----------
+  function load() {
+    try {
+      const raw = localStorage.getItem(KEY);
+      if (raw) return JSON.parse(raw);
+    } catch (e) { console.warn('Resetting unreadable demo data', e); }
+    const db = seed();
+    save(db);
+    return db;
+  }
+  function save(db) { localStorage.setItem(KEY, JSON.stringify(db)); }
+  function reset() { const db = seed(); save(db); return db; }
+
+  // ---------- queries ----------
+  const site = (db, id) => db.sites.find((s) => s.id === id);
+  const guest = (db, id) => db.guests.find((g) => g.id === id);
+  const guestName = (g) => g ? `${g.firstName} ${g.lastName}`.trim() : 'Unknown guest';
+  const overlaps = (a1, d1, a2, d2) => a1 < d2 && a2 < d1;
+
+  function conflicts(db, siteId, arrive, depart, ignoreId) {
+    return db.bookings.filter((b) => b.siteId === siteId && b.id !== ignoreId &&
+      HOLDING.includes(b.status) && overlaps(arrive, depart, b.arrive, b.depart));
+  }
+  function isAvailable(db, siteId, arrive, depart, ignoreId) {
+    const s = site(db, siteId);
+    return !!s && s.status === 'active' && conflicts(db, siteId, arrive, depart, ignoreId).length === 0;
+  }
+  function availableSites(db, { arrive, depart, people = 1, type = 'all' }) {
+    return db.sites.filter((s) => s.status === 'active' && s.capacity >= people &&
+      (type === 'all' || s.type === type) && isAvailable(db, s.id, arrive, depart));
+  }
+  function validateStay(db, arrive, depart) {
+    if (!arrive || !depart) return 'Choose arrival and departure dates.';
+    if (depart <= arrive) return 'Departure must be after arrival.';
+    const n = nights(arrive, depart);
+    if (n > db.settings.maxNights) return `Stays are limited to ${db.settings.maxNights} nights.`;
+    return '';
+  }
+
+  // ---------- commands ----------
+  function log(b, what) { b.history.push({ at: new Date().toISOString(), what }); }
+
+  /** Find a visitor record by email, or create one. Updates details given. */
+  function upsertGuest(db, data) {
+    const email = (data.email || '').trim().toLowerCase();
+    let g = email && db.guests.find((x) => x.email === email);
+    if (!g) {
+      g = { id: uid('g'), createdAt: new Date().toISOString(), notes: '', marketingConsent: false };
+      db.guests.push(g);
+    }
+    Object.assign(g, Object.fromEntries(Object.entries(data).filter(([, v]) => v !== undefined)), { email });
+    return g;
+  }
+
+  function createBooking(db, data, { by = 'guest' } = {}) {
+    const err = validateStay(db, data.arrive, data.depart);
+    if (err) throw new Error(err);
+    if (!isAvailable(db, data.siteId, data.arrive, data.depart)) throw new Error('Sorry, that site was just booked for those dates.');
+    const s = site(db, data.siteId);
+    if ((data.adults + data.children) > s.capacity) throw new Error(`${s.name} sleeps up to ${s.capacity}.`);
+    const b = {
+      id: uid('b'), ref: makeRef(db), party: [], pets: 0, eta: '', requests: '', notes: '', vehicleReg: '',
+      onlineCheckIn: false, createdAt: new Date().toISOString(), history: [],
+      status: by === 'guest' && db.settings.requireApproval ? 'pending' : 'confirmed',
+      source: by === 'guest' ? 'online' : 'phone',
+      ...data,
+    };
+    log(b, by === 'guest' ? 'Booked online by guest' : `Created by manager (${b.source})`);
+    db.bookings.push(b);
+    save(db);
+    return b;
+  }
+
+  function setStatus(db, b, status, note) {
+    const prev = b.status;
+    b.status = status;
+    log(b, `${STATUS[prev]} → ${STATUS[status]}${note ? ` (${note})` : ''}`);
+    save(db);
+  }
+
+  function findBooking(db, ref, email) {
+    const b = db.bookings.find((x) => x.ref.toUpperCase() === ref.trim().toUpperCase());
+    if (!b) return null;
+    const g = guest(db, b.guestId);
+    return g && g.email === email.trim().toLowerCase() ? b : null;
+  }
+
+  /** Remove personal data but keep the booking stats (right to erasure). */
+  function anonymiseGuest(db, g) {
+    Object.assign(g, {
+      firstName: 'Erased', lastName: 'guest', email: `erased-${g.id}@invalid`, phone: '', address: '',
+      idType: '', idNumber: '', vehicleReg: '', notes: '', marketingConsent: false, erasedAt: new Date().toISOString(),
+    });
+    db.bookings.filter((b) => b.guestId === g.id).forEach((b) => { b.party = []; b.vehicleReg = ''; b.requests = ''; });
+    save(db);
+  }
+
+  function toCSV(rows) {
+    const cell = (v) => {
+      let s = String(v ?? '');
+      if (/^[=+\-@]/.test(s)) s = "'" + s; // avoid spreadsheet formula injection
+      return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    };
+    return rows.map((r) => r.map(cell).join(',')).join('\n');
+  }
+  function download(name, text, type = 'text/csv') {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type }));
+    a.download = name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+
+  return {
+    KEY, SITE_TYPES, STATUS, HOLDING,
+    fmt, parse, today, addDays, nights, pretty, esc, uid,
+    load, save, reset,
+    site, guest, guestName, conflicts, isAvailable, availableSites, validateStay,
+    upsertGuest, createBooking, setStatus, findBooking, anonymiseGuest, log,
+    toCSV, download,
+  };
+})();

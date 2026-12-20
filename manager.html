@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Manager console · Happy Campers</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📋</text></svg>">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <div class="demo-banner">Demo manager console. In production this sits behind staff sign-in.</div>
+  <header class="topbar">
+    <a class="brand" href="index.html"><span class="brand-mark">📋</span><span><span id="propName">Happy Campers</span> · Manager</span></a>
+    <nav>
+      <button id="newBookingTop" type="button">+ New booking</button>
+      <a href="guest.html">Guest site ↗</a>
+    </nav>
+  </header>
+  <div class="mgr">
+    <aside class="side" id="side">
+      <a href="#dashboard" data-view="dashboard">🏠 Today</a>
+      <a href="#calendar" data-view="calendar">🗓️ Calendar</a>
+      <a href="#bookings" data-view="bookings">📒 Bookings <span class="count hidden" id="pendingCount"></span></a>
+      <a href="#visitors" data-view="visitors">🧑‍🤝‍🧑 Visitor register</a>
+      <a href="#sites" data-view="sites">🌲 Sites & units</a>
+      <a href="#settings" data-view="settings">⚙️ Settings</a>
+    </aside>
+    <main class="main" id="app"></main>
+  </div>
+  <script src="js/store.js"></script>
+  <script src="js/manager.js"></script>
+</body>
+</html>
