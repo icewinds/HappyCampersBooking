@@ -200,7 +200,7 @@
           <div>${s.amenities.map((a) => `<span class="tag">${esc(a)}</span>`).join('')}</div>
           <div class="price">${money(s.rate)} <span class="per">a night</span></div>
           ${isFree ? `<div class="muted small">${money(s.rate * n)} for ${plural(n, 'night')}, paid at the site</div>
-            <button class="btn" data-site="${esc(s.id)}">Choose ${esc(s.name)}</button>`
+            <button class="btn cta" data-site="${esc(s.id)}">Choose ${esc(s.name)}</button>`
           : tooSmall ? `<div class="muted small">Sleeps ${s.capacity}, too small for ${plural(people(), 'guest')}.</div>`
           : next ? `<div class="small"><strong>Booked for your dates.</strong> Free from ${HC.pretty(next)}.</div>
             <button class="btn secondary" data-usedates="${next}">Switch to ${HC.pretty(next, { day: 'numeric', month: 'short' })}</button>`

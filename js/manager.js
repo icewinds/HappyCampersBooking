@@ -184,7 +184,7 @@
           <span><i style="background:var(--sun)"></i>Pending</span>
           <span><i style="background:var(--lake)"></i>Confirmed</span>
           <span><i style="background:var(--pine-700)"></i>Checked in</span>
-          <span><i style="background:#d5dcd8"></i>Checked out</span>
+          <span><i style="background:#dcd5c5"></i>Checked out</span>
           <span><i style="background:#eceae6;border:1px solid #c9c6bf"></i>Closed</span>
           <span><i style="background:var(--sun-100);border:1px solid var(--sun)"></i>Today</span>
         </div>`;
