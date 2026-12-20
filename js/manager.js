@@ -3,8 +3,10 @@
   const app = document.getElementById('app');
   const { esc } = HC;
   let db = HC.load();
-  let calStart = HC.addDays(HC.today(), -2);
-  const filters = { status: 'active', q: '' };
+  let calStart = HC.addDays(HC.today(), -1);
+  let calDays = 14;
+  let dashOffset = 0;
+  const filters = { status: 'active', q: '', range: 'all', sort: 'arrive', dir: 1 };
   let visitorQ = '';
 
   window.addEventListener('storage', (e) => { if (e.key === HC.KEY) { db = HC.load(); route(); } });
@@ -14,6 +16,7 @@
   const g = (b) => HC.guest(db, b.guestId);
   const s = (b) => HC.site(db, b.siteId);
   const people = (b) => b.adults + b.children;
+  const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
 
   function toast(msg, undo) {
     document.querySelector('.toast')?.remove();
@@ -29,6 +32,7 @@
     setTimeout(() => t.remove(), undo ? 6000 : 2600);
   }
   document.getElementById('logo').innerHTML = HC_ART.logo(26);
+  HC_ART.mobileNav();
 
   function refreshChrome() {
     document.getElementById('propName').textContent = db.settings.name;
@@ -57,104 +61,138 @@
   const views = {
     dashboard() {
       const t = HC.today();
+      const day = HC.addDays(t, dashOffset);
+      const isToday = dashOffset === 0;
       const live = db.bookings.filter((b) => HC.HOLDING.includes(b.status));
-      const arrivals = live.filter((b) => b.arrive === t && b.status !== 'checked_out');
-      const departures = live.filter((b) => b.depart === t && b.status === 'checked_in');
+      const arrivals = live.filter((b) => b.arrive === day && (isToday ? b.status !== 'checked_out' : true));
+      const departures = live.filter((b) => b.depart === day && (isToday ? b.status === 'checked_in' : b.status !== 'checked_out'));
       const onSite = live.filter((b) => b.status === 'checked_in');
       const pending = db.bookings.filter((b) => b.status === 'pending').sort((a, b) => a.arrive.localeCompare(b.arrive));
       const overdue = live.filter((b) => b.status === 'confirmed' && b.arrive < t);
       const active = db.sites.filter((x) => x.status === 'active');
-      const occ = (day) => {
-        const n = live.filter((b) => b.arrive <= day && day < b.depart).length;
+      const occ = (d) => {
+        const n = live.filter((b) => b.arrive <= d && d < b.depart).length;
         return active.length ? Math.round((n / active.length) * 100) : 0;
       };
       const next14 = Array.from({ length: 14 }, (_, i) => HC.addDays(t, i));
-      const row = (b, btn) => `
+      const dates = (b) => `${HC.pretty(b.arrive, { weekday: 'short', day: 'numeric', month: 'short' })} to ${HC.pretty(b.depart, { weekday: 'short', day: 'numeric', month: 'short' })}`;
+      const ready = (b) => b.onlineCheckIn && g(b)?.idNumber;
+      const row = (b, btn, { showDates = false } = {}) => `
         <div class="list-item">
-          <div><strong>${esc(HC.guestName(g(b)))}</strong> · ${esc(s(b).name)}<br>
-            <span class="muted small">${people(b)} guests · ${HC.nights(b.arrive, b.depart)} nights${b.eta ? ` · ETA ${esc(b.eta)}` : ''}${b.onlineCheckIn ? ' · ✅ checked in online' : ''}</span></div>
-          <div class="actions" style="margin:0">${btn}<button class="btn small secondary" data-open="${b.id}">View</button></div>
+          <div><strong>${esc(HC.guestName(g(b)))}</strong> · ${esc(s(b).name)}${ready(b) && b.status === 'confirmed' ? ' <span class="badge checked_in">Ready</span>' : ''}<br>
+            <span class="muted small">${showDates ? `${dates(b)} · ` : ''}${plural(people(b), 'guest')} · ${plural(HC.nights(b.arrive, b.depart), 'night')}${b.eta ? ` · ETA ${esc(b.eta)}` : ''}${b.requests ? ' · has a request' : ''}</span></div>
+          <div class="actions">${btn}<button class="btn small secondary" data-open="${b.id}">View</button></div>
         </div>`;
+      const dayName = dashOffset === 0 ? 'Today' : dashOffset === 1 ? 'Tomorrow' : dashOffset === -1 ? 'Yesterday' : HC.pretty(day, { weekday: 'long' });
+      const arrivalBtn = (b) => {
+        if (b.status === 'checked_in') return badge('checked_in');
+        if (!isToday) return b.status === 'pending' ? badge('pending') : '';
+        return ready(b) ? `<button class="btn small" data-checkin="${b.id}">Confirm arrival</button>` : `<button class="btn small" data-checkin="${b.id}">Check in</button>`;
+      };
+      const inHouse = onSite.slice().sort((a, b) => s(a).name.localeCompare(s(b).name));
+      const week = Array.from({ length: 7 }, (_, i) => HC.addDays(t, i + 1)).map((d) => [d, live.filter((b) => b.arrive === d).length]);
       app.innerHTML = `
-        <div class="spread"><h1>Today · ${HC.pretty(t, { weekday: 'long', day: 'numeric', month: 'long' })}</h1></div>
+        <div class="spread">
+          <h1>${dayName} · ${HC.pretty(day, { weekday: 'long', day: 'numeric', month: 'long' })}</h1>
+          <div class="seg" role="group" aria-label="Choose day">
+            <button data-day="-1" aria-pressed="${dashOffset === -1}">Yesterday</button>
+            <button data-day="0" aria-pressed="${dashOffset === 0}">Today</button>
+            <button data-day="1" aria-pressed="${dashOffset === 1}">Tomorrow</button>
+          </div>
+        </div>
         <div class="kpis">
-          <div class="kpi"><div class="n">${onSite.reduce((n, b) => n + people(b), 0)}</div><div class="l">Guests on site</div></div>
-          <div class="kpi ${arrivals.filter((b) => b.status !== 'checked_in').length ? 'attention' : ''}"><div class="n">${arrivals.filter((b) => b.status !== 'checked_in').length}<span class="muted" style="font-size:1rem"> / ${arrivals.length}</span></div><div class="l">Still to arrive today</div></div>
-          <div class="kpi"><div class="n">${departures.length}</div><div class="l">Still to leave today</div></div>
-          <div class="kpi"><div class="n">${occ(t)}%</div><div class="l">Booked tonight</div></div>
+          <div class="kpi"><div class="n">${onSite.reduce((n, b) => n + people(b), 0)}</div><div class="l">Guests on site now</div></div>
+          <div class="kpi ${isToday && arrivals.filter((b) => b.status !== 'checked_in').length ? 'attention' : ''}"><div class="n">${arrivals.filter((b) => b.status !== 'checked_in').length}<span class="muted" style="font-size:1rem"> / ${arrivals.length}</span></div><div class="l">${isToday ? 'Still to arrive today' : `Arriving ${dayName.toLowerCase()}`}</div></div>
+          <div class="kpi"><div class="n">${departures.length}</div><div class="l">${isToday ? 'Still to leave today' : `Leaving ${dayName.toLowerCase()}`}</div></div>
+          <div class="kpi"><div class="n">${occ(day)}%</div><div class="l">Booked ${isToday ? 'tonight' : `${dayName.toLowerCase()} night`}</div></div>
           <div class="kpi ${pending.length ? 'attention' : ''}"><div class="n">${pending.length}</div><div class="l">Waiting for approval</div></div>
         </div>
         ${overdue.length ? `<div class="alert error">${overdue.length} confirmed booking(s) should have arrived already. Check them in or mark as no-show: ${overdue.map((b) => `<a href="#" data-open="${b.id}">${esc(b.ref)}</a>`).join(', ')}</div>` : ''}
-        <div class="grid grid-2" style="margin-top:1rem">
-          <div class="card"><div class="panel-head"><h2 class="h3">Arrivals</h2><span class="n">${arrivals.length}</span></div>${arrivals.map((b) => row(b, b.status === 'checked_in' ? badge('checked_in') : `<button class="btn small" data-checkin="${b.id}">Check in</button>`)).join('') || '<div class="empty">No arrivals today. Walk-ins can be added with New booking.</div>'}</div>
-          <div class="card"><div class="panel-head"><h2 class="h3">Departures</h2><span class="n">${departures.length}</span></div>${departures.map((b) => row(b, `<button class="btn small" data-act="checked_out" data-id="${b.id}">Check out</button>`)).join('') || '<div class="empty">Nobody is due to leave today.</div>'}</div>
-          <div class="card"><div class="panel-head"><h2 class="h3">Waiting for approval</h2><span class="n">${pending.length}</span></div>${pending.slice(0, 5).map((b) => row(b, `<button class="btn small" data-act="confirmed" data-id="${b.id}">Approve</button><button class="btn small danger" data-act="cancelled" data-id="${b.id}">Decline</button>`)).join('') || '<div class="empty">Nothing to approve. Online bookings confirm automatically unless approval is switched on in Settings.</div>'}${pending.length > 5 ? `<p class="small"><a href="#bookings" id="allPending">See all ${pending.length} pending →</a></p>` : ''}</div>
+        <div class="grid grid-2" style="margin-top:var(--s4)">
+          <div class="card"><div class="panel-head"><h2 class="h3">Arrivals</h2><span class="n">${arrivals.length}</span></div>${arrivals.map((b) => row(b, arrivalBtn(b))).join('') || `<div class="empty">No arrivals ${dayName.toLowerCase()}. Walk-ins can be added with New booking.</div>`}</div>
+          <div class="card"><div class="panel-head"><h2 class="h3">Departures</h2><span class="n">${departures.length}</span></div>${departures.map((b) => row(b, isToday ? `<button class="btn small" data-act="checked_out" data-id="${b.id}">Check out</button>` : '')).join('') || `<div class="empty">Nobody is due to leave ${dayName.toLowerCase()}.</div>`}</div>
+          <div class="card"><div class="panel-head"><h2 class="h3">Waiting for approval</h2><span class="n">${pending.length}</span></div>${pending.slice(0, 5).map((b) => row(b, `<button class="btn small" data-act="confirmed" data-id="${b.id}">Approve</button><button class="btn small danger" data-act="cancelled" data-id="${b.id}">Decline</button>`, { showDates: true })).join('') || '<div class="empty">Nothing to approve. Online bookings confirm automatically unless approval is switched on in Settings.</div>'}${pending.length > 5 ? `<p class="small"><a href="#bookings" id="allPending">See all ${pending.length} pending</a></p>` : ''}</div>
+          <div class="card"><div class="panel-head"><h2 class="h3">On site now</h2><span class="n">${inHouse.length}</span></div>
+            ${inHouse.map((b) => `<div class="list-item compact"><span><strong>${esc(s(b).name)}</strong> · ${esc(HC.guestName(g(b)))}</span><span class="muted small nowrap">leaves ${b.depart === HC.today() ? 'today' : HC.pretty(b.depart, { weekday: 'short' }) + ' ' + HC.parse(b.depart).getDate()}</span></div>`).join('') || '<div class="empty">Nobody is checked in.</div>'}
+          </div>
           <div class="card"><h2 class="h3">Booked, next 14 nights</h2>
-            <div class="bars">${next14.map((d) => `<div class="bar ${[0, 6].includes(HC.parse(d).getDay()) ? 'weekend' : ''}" style="height:${Math.max(2, occ(d))}%" title="${HC.pretty(d)}: ${occ(d)}%"></div>`).join('')}</div>
-            <div class="bar-labels" aria-hidden="true">${next14.map((d) => `<span>${HC.parse(d).getDate()}</span>`).join('')}</div>
-            <p class="muted small">Share of open sites booked each night. Darker bars are weekends.</p>
+            <div class="bars">${next14.map((d) => `<div class="bar" style="height:${Math.max(2, occ(d))}%" title="${HC.pretty(d)}: ${occ(d)}%"><b>${occ(d)}</b></div>`).join('')}</div>
+            <div class="bar-labels" aria-hidden="true">${next14.map((d) => { const dow = HC.parse(d).getDay(); return `<span class="${dow === 0 || dow === 6 ? 'we' : ''}">${HC.parse(d).toLocaleDateString(undefined, { weekday: 'narrow' })}<br>${HC.parse(d).getDate()}</span>`; }).join('')}</div>
+            <p class="muted small">Percent of open sites booked each night. Weekend days are underlined.</p>
+          </div>
+          <div class="card"><h2 class="h3">Arrivals, next 7 days</h2>
+            ${week.map(([d, n]) => `<div class="list-item compact"><span>${HC.pretty(d, { weekday: 'long', day: 'numeric', month: 'short' })}</span><span class="week-bar"><i style="width:${Math.min(100, n * 20)}%"></i></span><strong>${n}</strong></div>`).join('')}
           </div>
         </div>`;
-      document.getElementById('allPending')?.addEventListener('click', () => { filters.status = 'pending'; });
+      app.querySelectorAll('[data-day]').forEach((b) => b.addEventListener('click', () => { dashOffset = +b.dataset.day; route(); }));
+      document.getElementById('allPending')?.addEventListener('click', () => { filters.status = 'pending'; filters.range = 'all'; });
       bindCommon();
     },
 
     calendar() {
-      const days = 21;
+      const days = calDays;
       const range = Array.from({ length: days }, (_, i) => HC.addDays(calStart, i));
       const end = HC.addDays(calStart, days);
       const t = HC.today();
+      const avail = Math.max(600, app.clientWidth - 2 * 24 - 4);
+      const colW = Math.max(34, Math.min(72, Math.floor((avail - 170) / days)));
+      const initials = (b) => { const gg = g(b); return `${(gg?.firstName || '?')[0]}${(gg?.lastName || '')[0] || ''}`.toUpperCase(); };
+      const tdCls = (d) => `${d === t ? 'today' : ''} ${[0, 6].includes(HC.parse(d).getDay()) ? 'weekend' : ''}`;
       const rows = db.sites.map((site) => {
         const bs = db.bookings.filter((b) => b.siteId === site.id && HC.HOLDING.includes(b.status) && b.arrive < end && b.depart > calStart);
-        let cells = '';
+        const head = `<th class="site-col" scope="row">${esc(site.name)}<br><span class="small">${esc(HC.SITE_TYPES[site.type])} · sleeps ${site.capacity}</span></th>`;
         if (site.status !== 'active') {
           const inWindow = bs.length ? ` · ${bs.length} booking(s) need moving` : '';
-          cells = `<td class="closed" colspan="${days}">Closed${site.notes ? `: ${esc(site.notes)}` : ''}${inWindow}</td>`;
-          return `<tr><th class="site-col">${esc(site.name)}<br><span class="small">${esc(HC.SITE_TYPES[site.type])} · sleeps ${site.capacity}</span></th>${cells}</tr>`;
+          return `<tr>${head}<td class="closed" colspan="${days}">Closed${site.notes ? `: ${esc(site.notes)}` : ''}${inWindow}</td></tr>`;
         }
+        let cells = '';
         for (let i = 0; i < days;) {
           const d = range[i];
           const b = bs.find((x) => x.arrive <= d && d < x.depart);
           if (b) {
             const span = Math.min(HC.nights(d, b.depart), days - i);
-            cells += `<td colspan="${span}"><div class="chip ${b.status}" data-open="${b.id}" ${b.status === 'checked_out' ? '' : `draggable="true" data-drag="${b.id}"`} title="${esc(b.ref)} · ${esc(HC.guestName(g(b)))} · ${HC.pretty(b.arrive)} → ${HC.pretty(b.depart)}">${esc(g(b)?.lastName || '')} · ${people(b)}</div></td>`;
+            const short = span * colW < 90;
+            const label = short ? initials(b) : `${esc(g(b)?.lastName || '')} · ${people(b)}`;
+            const cont = b.arrive < calStart ? ' cont' : '';
+            cells += `<td colspan="${span}" class="${range.slice(i, i + span).includes(t) ? 'has-today' : ''}"><div class="chip ${b.status}${cont}" data-open="${b.id}" ${b.status === 'checked_out' ? '' : `draggable="true" data-drag="${b.id}"`} title="${esc(b.ref)} · ${esc(HC.guestName(g(b)))} · ${people(b)} guests · ${HC.pretty(b.arrive)} to ${HC.pretty(b.depart)}">${label}</div></td>`;
             i += span;
           } else {
-            cells += `<td class="free" data-new-site="${esc(site.id)}" data-new-date="${d}" title="New booking: ${esc(site.name)} from ${HC.pretty(d)}"></td>`; i++;
+            cells += `<td class="free ${tdCls(d)}" data-new-site="${esc(site.id)}" data-new-date="${d}" title="New booking: ${esc(site.name)} from ${HC.pretty(d)}"></td>`; i++;
           }
         }
-        return `<tr><th class="site-col">${esc(site.name)}<br><span class="small">${esc(HC.SITE_TYPES[site.type])} · sleeps ${site.capacity}</span></th>${cells}</tr>`;
+        return `<tr>${head}${cells}</tr>`;
       }).join('');
       app.innerHTML = `
         <div class="spread">
           <h1>Calendar</h1>
           <div class="actions" style="margin:0">
-            <button class="btn secondary small" id="prev">← 1 week</button>
+            <div class="seg" role="group" aria-label="Days shown">${[7, 14, 30].map((n) => `<button data-days="${n}" aria-pressed="${calDays === n}">${n} days</button>`).join('')}</div>
+            <button class="btn secondary small" id="prev" aria-label="Back ${calDays < 14 ? 7 : calDays === 14 ? 7 : 14} days">←</button>
             <button class="btn secondary small" id="todayBtn">Today</button>
-            <button class="btn secondary small" id="next">1 week →</button>
+            <button class="btn secondary small" id="next" aria-label="Forward">→</button>
           </div>
         </div>
         <p class="muted small">Click a booking to open it. Drag it to another site or day to move it (guests already on site can only change site). Click an empty cell to book there.</p>
-        <div class="card table-wrap" style="padding:0">
-          <table class="tape" style="width:${160 + days * 46}px">
-            <colgroup><col class="site">${range.map(() => '<col class="day">').join('')}</colgroup>
-            <thead><tr><th class="site-col">Site</th>${range.map((d) => {
-              const dow = HC.parse(d).getDay();
-              return `<th class="${d === t ? 'today' : ''} ${dow === 0 || dow === 6 ? 'weekend' : ''}">${HC.parse(d).toLocaleDateString(undefined, { weekday: 'narrow' })}<br>${HC.parse(d).getDate()}</th>`;
-            }).join('')}</tr></thead>
+        <div class="card tape-wrap" style="padding:0">
+          <table class="tape" style="width:${170 + days * colW}px">
+            <colgroup><col class="site">${range.map(() => `<col style="width:${colW}px">`).join('')}</colgroup>
+            <thead><tr><th class="site-col corner">Site</th>${range.map((d) => `<th class="${tdCls(d)}" scope="col">${HC.parse(d).toLocaleDateString(undefined, { weekday: 'short' }).slice(0, colW > 40 ? 3 : 1)}<br>${HC.parse(d).getDate()}${HC.parse(d).getDate() === 1 || d === range[0] ? `<br><span class="mon">${HC.parse(d).toLocaleDateString(undefined, { month: 'short' })}</span>` : ''}</th>`).join('')}</tr></thead>
             <tbody>${rows}</tbody>
           </table>
         </div>
         <div class="legend">
           <span><i style="background:var(--sun)"></i>Pending</span>
-          <span><i style="background:var(--info)"></i>Confirmed</span>
-          <span><i style="background:var(--forest-2)"></i>Checked in</span>
-          <span><i style="background:#9aa39e"></i>Checked out</span>
+          <span><i style="background:var(--lake)"></i>Confirmed</span>
+          <span><i style="background:var(--pine-700)"></i>Checked in</span>
+          <span><i style="background:#d5dcd8"></i>Checked out</span>
           <span><i style="background:#eceae6;border:1px solid #c9c6bf"></i>Closed</span>
+          <span><i style="background:var(--sun-100);border:1px solid var(--sun)"></i>Today</span>
         </div>`;
-      document.getElementById('prev').onclick = () => { calStart = HC.addDays(calStart, -7); route(); };
-      document.getElementById('next').onclick = () => { calStart = HC.addDays(calStart, 7); route(); };
-      document.getElementById('todayBtn').onclick = () => { calStart = HC.addDays(HC.today(), -2); route(); };
+      const step = calDays === 30 ? 14 : 7;
+      document.getElementById('prev').onclick = () => { calStart = HC.addDays(calStart, -step); route(); };
+      document.getElementById('next').onclick = () => { calStart = HC.addDays(calStart, step); route(); };
+      document.getElementById('todayBtn').onclick = () => { calStart = HC.addDays(HC.today(), -1); route(); };
+      app.querySelectorAll('[data-days]').forEach((b) => b.addEventListener('click', () => { calDays = +b.dataset.days; route(); }));
       app.querySelectorAll('[data-new-site]').forEach((td) => td.addEventListener('click', () =>
         bookingForm({ siteId: td.dataset.newSite, arrive: td.dataset.newDate, depart: HC.addDays(td.dataset.newDate, 2) })));
       bindDrag();
@@ -163,38 +201,56 @@
 
     bookings() {
       const q = filters.q.toLowerCase();
+      const t = HC.today();
+      const ranges = { all: ['All dates', null, null], today: ['Arriving today', t, HC.addDays(t, 1)], week: ['Next 7 days', t, HC.addDays(t, 7)], month: ['Next 30 days', t, HC.addDays(t, 30)], past: ['Past stays', '0000-01-01', t] };
+      const [, rFrom, rTo] = ranges[filters.range];
+      const cols = [
+        ['ref', 'Ref', (b) => b.ref], ['guest', 'Guest', (b) => HC.guestName(g(b))], ['site', 'Site', (b) => s(b)?.name || ''],
+        ['arrive', 'Arrive', (b) => b.arrive], ['nights', 'Nights', (b) => HC.nights(b.arrive, b.depart)], ['people', 'Guests', (b) => people(b)],
+        ['source', 'Source', (b) => b.source], ['status', 'Status', (b) => b.status],
+      ];
+      const sortFn = cols.find(([k]) => k === filters.sort)[2];
       const list = db.bookings.filter((b) => {
         if (filters.status === 'active' && !['pending', 'confirmed', 'checked_in'].includes(b.status)) return false;
         if (!['all', 'active'].includes(filters.status) && b.status !== filters.status) return false;
+        if (rFrom && !(b.arrive >= rFrom && b.arrive < rTo)) return false;
         if (!q) return true;
         const hay = `${b.ref} ${HC.guestName(g(b))} ${g(b)?.email} ${s(b)?.name} ${b.vehicleReg}`.toLowerCase();
         return hay.includes(q);
-      }).sort((a, b) => a.arrive.localeCompare(b.arrive));
+      }).sort((a, b) => { const x = sortFn(a), y = sortFn(b); return (x > y ? 1 : x < y ? -1 : 0) * filters.dir; });
       app.innerHTML = `
         <div class="spread"><h1>Bookings</h1><button class="btn" id="newB">+ New booking</button></div>
-        <div class="card">
+        <div class="card filter-bar">
           <div class="row">
-            <div><label>Search</label><input id="q" placeholder="Reference, name, email, site, plate" value="${esc(filters.q)}"></div>
-            <div style="flex:0 0 220px"><label>Status</label><select id="st">
-              <option value="active">Upcoming & on site</option><option value="all">All</option>
+            <div><label for="q">Filter this list</label><input id="q" placeholder="Reference, name, email, site, plate" value="${esc(filters.q)}"></div>
+            <div style="flex:0 0 200px"><label for="rg">Arriving</label><select id="rg">${Object.entries(ranges).map(([k, [l]]) => `<option value="${k}">${l}</option>`).join('')}</select></div>
+            <div style="flex:0 0 200px"><label for="st">Status</label><select id="st">
+              <option value="active">Upcoming & on site</option><option value="all">Any status</option>
               ${Object.entries(HC.STATUS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}
             </select></div>
-            <div style="flex:0 0 auto"><button class="btn secondary" id="csvB">Export CSV</button></div>
+            <div style="flex:0 0 auto"><button class="btn secondary" id="csvB">Export ${list.length} as CSV</button></div>
           </div>
         </div>
-        <div class="card table-wrap">
+        <p class="muted small">${plural(list.length, 'booking')}. Click a column heading to sort.</p>
+        <div class="card table-wrap scroll-table">
           <table>
-            <thead><tr><th>Ref</th><th>Guest</th><th>Site</th><th>Arrive</th><th>Nights</th><th>Guests</th><th>Source</th><th>Status</th></tr></thead>
+            <thead><tr>${cols.map(([k, l]) => `<th aria-sort="${filters.sort === k ? (filters.dir > 0 ? 'ascending' : 'descending') : 'none'}"><button class="sort" data-sort="${k}">${l}${filters.sort === k ? (filters.dir > 0 ? ' ↑' : ' ↓') : ''}</button></th>`).join('')}</tr></thead>
             <tbody>${list.map((b) => `
               <tr class="clickable" data-open="${b.id}">
                 <td><strong>${esc(b.ref)}</strong></td><td>${esc(HC.guestName(g(b)))}</td><td>${esc(s(b)?.name)}</td>
                 <td>${HC.pretty(b.arrive)}</td><td>${HC.nights(b.arrive, b.depart)}</td><td>${people(b)}</td>
                 <td>${esc(b.source)}</td><td>${badge(b.status)}</td>
-              </tr>`).join('') || '<tr><td colspan="8" class="empty">No bookings match.</td></tr>'}</tbody>
+              </tr>`).join('') || '<tr><td colspan="8" class="empty">No bookings match. Try another date range or status.</td></tr>'}</tbody>
           </table>
         </div>`;
       document.getElementById('st').value = filters.status;
+      document.getElementById('rg').value = filters.range;
       document.getElementById('st').onchange = (e) => { filters.status = e.target.value; route(); };
+      document.getElementById('rg').onchange = (e) => { filters.range = e.target.value; if (e.target.value === 'past' && filters.status === 'active') filters.status = 'all'; route(); };
+      app.querySelectorAll('[data-sort]').forEach((b) => b.addEventListener('click', () => {
+        if (filters.sort === b.dataset.sort) filters.dir *= -1; else { filters.sort = b.dataset.sort; filters.dir = 1; }
+        route();
+      }));
       const qi = document.getElementById('q');
       qi.oninput = (e) => { filters.q = e.target.value; route(); const n = document.getElementById('q'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); };
       document.getElementById('newB').onclick = () => bookingForm();
@@ -217,20 +273,23 @@
         <div class="spread"><h1>Visitor register</h1>
           <div class="actions" style="margin:0"><button class="btn secondary" id="csvV">Export register (CSV)</button></div></div>
         <p class="muted small">Everyone who has registered a stay. Records are kept for ${db.settings.retentionMonths} months, and a guest can ask for theirs to be erased.</p>
-        <div class="card"><label>Search</label><input id="vq" placeholder="Name, email, phone, plate, ID number" value="${esc(visitorQ)}"></div>
-        <div class="card table-wrap">
+        <div class="card filter-bar"><label for="vq">Filter the register</label><input id="vq" placeholder="Name, email, phone, plate, ID number" value="${esc(visitorQ)}"><div class="hint">To find anything, anywhere, use the search in the top bar (press /).</div></div>
+        <div class="card table-wrap scroll-table">
           <table>
-            <thead><tr><th>Name</th><th>Contact</th><th>Country</th><th>ID</th><th>Vehicle</th><th>Stays</th><th>Last stay</th></tr></thead>
+            <thead><tr><th>Name</th><th>Contact</th><th>Country</th><th>ID</th><th>Vehicle</th><th>Stays</th><th>Last stay</th><th>Next stay</th></tr></thead>
             <tbody>${list.map((x) => {
-              const st = stays(x.id).sort((a, b) => b.arrive.localeCompare(a.arrive));
+              const st = stays(x.id);
+              const today = HC.today();
+              const last = st.filter((b) => b.arrive <= today).sort((a, b) => b.arrive.localeCompare(a.arrive))[0];
+              const next = st.filter((b) => b.arrive > today).sort((a, b) => a.arrive.localeCompare(b.arrive))[0];
               return `<tr class="clickable" data-guest="${x.id}">
                 <td><strong>${esc(HC.guestName(x))}</strong>${x.erasedAt ? ' <span class="badge cancelled">Erased</span>' : ''}</td>
                 <td>${esc(x.email)}<br><span class="muted small">${esc(x.phone)}</span></td>
                 <td>${esc(x.country)}</td>
                 <td>${x.idNumber ? `${esc(x.idType)}<br><span class="muted small">•••${esc(x.idNumber.slice(-3))}</span>` : '<span class="muted">Not given</span>'}</td>
-                <td>${esc(x.vehicleReg || '')}</td><td>${st.length}</td><td>${st[0] ? HC.pretty(st[0].arrive) : ''}</td>
+                <td>${esc(x.vehicleReg || '')}</td><td>${st.length}</td><td>${last ? HC.pretty(last.arrive) : '<span class="muted">None</span>'}</td><td>${next ? HC.pretty(next.arrive) : '<span class="muted">None</span>'}</td>
               </tr>`;
-            }).join('') || '<tr><td colspan="7" class="empty">No visitors match.</td></tr>'}</tbody>
+            }).join('') || '<tr><td colspan="8" class="empty">No visitors match.</td></tr>'}</tbody>
           </table>
         </div>`;
       document.getElementById('vq').oninput = (e) => { visitorQ = e.target.value; route(); const n = document.getElementById('vq'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); };
@@ -247,13 +306,14 @@
         <div class="spread"><h1>Sites & units</h1><button class="btn" id="addSite">+ Add site</button></div>
         <div class="card table-wrap">
           <table>
-            <thead><tr><th>Code</th><th>Name</th><th>Type</th><th>Sleeps</th><th>Rate / night</th><th>Amenities</th><th>Tonight</th><th>Status</th></tr></thead>
+            <thead><tr><th>Code</th><th>Name</th><th>Type</th><th>Sleeps</th><th>Rate / night</th><th>Amenities</th><th>Tonight</th><th>On map</th><th>Status</th></tr></thead>
             <tbody>${db.sites.map((x) => {
               const tonight = db.bookings.find((b) => b.siteId === x.id && HC.HOLDING.includes(b.status) && b.arrive <= t && t < b.depart);
               return `<tr class="clickable" data-site="${esc(x.id)}">
                 <td><strong>${esc(x.id)}</strong></td><td>${esc(x.name)}</td><td>${esc(HC.SITE_TYPES[x.type])}</td><td>${x.capacity}</td>
                 <td>${esc(cur())}${x.rate}</td><td>${x.amenities.map((a) => `<span class="tag">${esc(a)}</span>`).join('')}</td>
                 <td>${tonight ? esc(HC.guestName(g(tonight))) : '<span class="muted">Free</span>'}</td>
+                <td>${HC_ART.pos(x) ? 'Yes' : '<span class="badge pending">Not placed</span>'}</td>
                 <td><span class="badge ${x.status}">${x.status === 'active' ? 'Open' : 'Closed'}</span></td>
               </tr>`;
             }).join('')}</tbody>
@@ -306,19 +366,37 @@
       app.innerHTML = `
         <h1>Settings</h1>
         <form class="card" id="setF">
-          <div class="row">
-            <div class="field"><label>Property name</label><input name="name" value="${esc(st.name)}"></div>
-            <div class="field"><label>Tagline</label><input name="tagline" value="${esc(st.tagline)}"></div>
-          </div>
-          <div class="row">
-            <div class="field"><label>Check-in from</label><input type="time" name="checkInTime" value="${esc(st.checkInTime)}"></div>
-            <div class="field"><label>Check-out by</label><input type="time" name="checkOutTime" value="${esc(st.checkOutTime)}"></div>
-            <div class="field"><label>Max nights per stay</label><input type="number" min="1" name="maxNights" value="${st.maxNights}"></div>
-            <div class="field"><label>Keep visitor records (months)</label><input type="number" min="1" name="retentionMonths" value="${st.retentionMonths}"></div>
-            <div class="field"><label>Currency symbol</label><input name="currency" value="${esc(cur())}"></div>
-          </div>
-          <div class="field"><label>House rules shown to guests</label><textarea name="houseRules">${esc(st.houseRules)}</textarea></div>
-          <label class="check"><input type="checkbox" name="requireApproval" ${st.requireApproval ? 'checked' : ''}> <span>Online bookings need approval before they're confirmed</span></label>
+          <fieldset><legend>Your campsite</legend>
+            <div class="row">
+              <div class="field"><label for="sName">Property name</label><input id="sName" name="name" value="${esc(st.name)}"></div>
+              <div class="field"><label for="sTag">Tagline</label><input id="sTag" name="tagline" value="${esc(st.tagline)}"></div>
+            </div>
+            <div class="row">
+              <div class="field"><label for="sPhone">Phone</label><input id="sPhone" name="phone" type="tel" value="${esc(st.phone)}"></div>
+              <div class="field"><label for="sEmail">Email</label><input id="sEmail" name="email" type="email" value="${esc(st.email)}"></div>
+            </div>
+            <div class="field"><label for="sAddr">Address</label><input id="sAddr" name="address" value="${esc(st.address)}"></div>
+            <div class="hint" style="margin-top:-.4rem">Shown to guests on the booking site, their booking page and calendar file.</div>
+          </fieldset>
+          <fieldset><legend>Stays</legend>
+            <div class="row">
+              <div class="field"><label for="sIn">Check-in from</label><input id="sIn" type="time" name="checkInTime" value="${esc(st.checkInTime)}"></div>
+              <div class="field"><label for="sOut">Check-out by</label><input id="sOut" type="time" name="checkOutTime" value="${esc(st.checkOutTime)}"></div>
+              <div class="field"><label for="sMax">Longest stay (nights)</label><input id="sMax" type="number" min="1" name="maxNights" value="${st.maxNights}"></div>
+              <div class="field"><label for="sCur">Currency</label><input id="sCur" name="currency" value="${esc(cur())}"></div>
+            </div>
+            <label class="check"><input type="checkbox" name="requireApproval" ${st.requireApproval ? 'checked' : ''}> <span>Online bookings need approval before they're confirmed</span></label>
+          </fieldset>
+          <fieldset><legend>Policies shown to guests</legend>
+            <div class="field"><label for="sCancel">Cancellation policy</label><input id="sCancel" name="cancellationPolicy" value="${esc(st.cancellationPolicy)}"></div>
+            <div class="field"><label for="sPets">Pet policy</label><input id="sPets" name="petPolicy" value="${esc(st.petPolicy)}"></div>
+            <div class="field"><label for="sRules">House rules</label><textarea id="sRules" name="houseRules">${esc(st.houseRules)}</textarea></div>
+          </fieldset>
+          <fieldset><legend>Privacy</legend>
+            <div class="row">
+              <div class="field" style="flex:0 0 240px"><label for="sKeep">Keep records (months)</label><input id="sKeep" type="number" min="1" name="retentionMonths" value="${st.retentionMonths}"><div class="hint">How long visitor records are kept before deletion.</div></div>
+            </div>
+          </fieldset>
           <div class="actions"><button class="btn" type="submit">Save settings</button></div>
         </form>
         <div class="card">
@@ -334,6 +412,8 @@
           checkInTime: f.checkInTime.value, checkOutTime: f.checkOutTime.value,
           maxNights: Math.max(1, +f.maxNights.value || 14), retentionMonths: Math.max(1, +f.retentionMonths.value || 24),
           currency: f.currency.value.trim() || 'R', houseRules: f.houseRules.value.trim(), requireApproval: f.requireApproval.checked,
+          phone: f.phone.value.trim(), email: f.email.value.trim(), address: f.address.value.trim(),
+          cancellationPolicy: f.cancellationPolicy.value.trim(), petPolicy: f.petPolicy.value.trim(),
         });
         commit('Settings saved');
       });
@@ -506,7 +586,7 @@
       <dl class="kv" style="margin-top:1rem">
         <dt>Guest</dt><dd><a href="#" id="toGuest">${esc(HC.guestName(guest))}</a> · ${esc(guest?.email)} · ${esc(guest?.phone)}</dd>
         <dt>Site</dt><dd>${esc(site.name)} (${esc(HC.SITE_TYPES[site.type])}, sleeps ${site.capacity})</dd>
-        <dt>Stay</dt><dd>${HC.pretty(b.arrive)} → ${HC.pretty(b.depart)} · ${HC.nights(b.arrive, b.depart)} nights</dd>
+        <dt>Stay</dt><dd>${HC.pretty(b.arrive)} → ${HC.pretty(b.depart)} · ${plural(HC.nights(b.arrive, b.depart), 'night')}</dd>
         <dt>Party</dt><dd>${b.adults} adults, ${b.children} children${b.pets ? `, ${b.pets} pet(s)` : ''}${b.party.length ? `<br><span class="muted small">${b.party.map((p) => `${esc(p.name)}${p.age ? ` (${esc(p.age)})` : ''}`).join(', ')}</span>` : ''}</dd>
         <dt>Vehicle</dt><dd>${esc(b.vehicleReg || 'None')}</dd>
         <dt>ETA</dt><dd>${esc(b.eta || 'Not given')}${b.onlineCheckIn ? ' · ✅ checked in online' : ''}</dd>
@@ -663,38 +743,84 @@
   // ---------- sites ----------
   function siteForm(x) {
     const isEdit = !!x;
-    x = x || { id: '', name: '', type: 'tent', capacity: 4, rate: 200, amenities: [], status: 'active', notes: '' };
+    x = x || { id: '', name: '', type: 'tent', capacity: 4, rate: 200, amenities: [], status: 'active', notes: '', description: '', photo: '', map: null };
+    let mapPos = HC_ART.pos(x);
+    let photo = x.photo || '';
+    const others = db.sites.filter((y) => y.id !== x.id && HC_ART.pos(y));
+    const drawMap = () => `${HC_ART.mapBase()}${others.map((y) => { const [px, py] = HC_ART.pos(y); const sh = HC_ART.pinShape(y.type, px, py); return `<g class="pin filtered">${sh.d}<text x="${px}" y="${sh.ty}" text-anchor="middle">${esc(y.id)}</text></g>`; }).join('')}
+      ${mapPos ? (() => { const sh = HC_ART.pinShape(document.querySelector('#sf [name=type]')?.value || x.type, mapPos[0], mapPos[1]); return `<g class="pin selected">${sh.d}<text x="${mapPos[0]}" y="${sh.ty}" text-anchor="middle">${esc(document.querySelector('#sf [name=id]')?.value.toUpperCase() || x.id || 'NEW')}</text></g>`; })() : ''}`;
     const m = modal(`
       <h2>${isEdit ? `Edit ${esc(x.name)}` : 'Add site'}</h2>
       <form id="sf">
         <div class="row">
-          <div class="field"><label>Code</label><input name="id" required value="${esc(x.id)}" ${isEdit ? 'readonly' : ''} placeholder="e.g. T6"></div>
-          <div class="field"><label>Name</label><input name="name" required value="${esc(x.name)}"></div>
-          <div class="field"><label>Type</label><select name="type">${Object.entries(HC.SITE_TYPES).map(([k, v]) => `<option value="${k}" ${x.type === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
+          <div class="field"><label for="fId">Code</label><input id="fId" name="id" required value="${esc(x.id)}" ${isEdit ? 'readonly' : ''} placeholder="e.g. T6"></div>
+          <div class="field"><label for="fName">Name</label><input id="fName" name="name" required value="${esc(x.name)}"></div>
+          <div class="field"><label for="fType">Type</label><select id="fType" name="type">${Object.entries(HC.SITE_TYPES).map(([k, v]) => `<option value="${k}" ${x.type === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
         </div>
         <div class="row">
-          <div class="field"><label>Sleeps</label><input type="number" name="capacity" min="1" value="${x.capacity}"></div>
-          <div class="field"><label>Rate per night (${esc(cur())})</label><input type="number" name="rate" min="0" value="${x.rate}"></div>
-          <div class="field"><label>Status</label><select name="status"><option value="active">Open</option><option value="maintenance" ${x.status === 'maintenance' ? 'selected' : ''}>Closed for maintenance</option></select></div>
+          <div class="field"><label for="fCap">Sleeps</label><input id="fCap" type="number" name="capacity" min="1" value="${x.capacity}"></div>
+          <div class="field"><label for="fRate">Rate per night (${esc(cur())})</label><input id="fRate" type="number" name="rate" min="0" value="${x.rate}"></div>
+          <div class="field"><label for="fStatus">Status</label><select id="fStatus" name="status"><option value="active">Open</option><option value="maintenance" ${x.status === 'maintenance' ? 'selected' : ''}>Closed for maintenance</option></select></div>
         </div>
-        <div class="field"><label>Amenities (comma separated)</label><input name="amenities" value="${esc(x.amenities.join(', '))}"></div>
-        <div class="field"><label>Notes</label><input name="notes" value="${esc(x.notes)}"></div>
+        <div class="field"><label for="fDesc">Description for guests</label><textarea id="fDesc" name="description">${esc(x.description || '')}</textarea></div>
+        <div class="field"><label for="fAm">Amenities (comma separated)</label><input id="fAm" name="amenities" value="${esc(x.amenities.join(', '))}"></div>
+        <div class="field"><label for="fPhoto">Photo</label>
+          <div class="photo-row"><div id="photoPrev" class="photo-prev">${photo ? `<img src="${esc(photo)}" alt="">` : HC_ART.band(x.type)}</div>
+            <div><input id="fPhoto" type="file" accept="image/*"><div class="hint">Resized in your browser to keep the demo small.</div>
+            <button class="btn small secondary" type="button" id="rmPhoto" ${photo ? '' : 'hidden'}>Remove photo</button></div></div>
+        </div>
+        <div class="field"><label>Place on the guest map</label>
+          <svg class="sitemap placing" id="placeMap" viewBox="0 0 800 480" aria-label="Click to place this site on the map">${drawMap()}</svg>
+          <div class="hint" id="placeHint">${mapPos ? 'Click the map to move the pin.' : 'Click the map where this site is. Until then it shows under "Also free" on the guest map.'}</div>
+        </div>
+        <div class="field"><label for="fNotes">Staff notes</label><input id="fNotes" name="notes" value="${esc(x.notes)}"></div>
         <div id="sfErr"></div>
         <div class="actions"><button class="btn" type="submit">Save</button></div>
       </form>`);
+    const svg = m.querySelector('#placeMap');
+    const redraw = () => { svg.innerHTML = drawMap(); };
+    svg.addEventListener('click', (e) => {
+      const pt = svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY;
+      const p = pt.matrixTransform(svg.getScreenCTM().inverse());
+      mapPos = [Math.round(Math.max(24, Math.min(776, p.x))), Math.round(Math.max(24, Math.min(456, p.y)))];
+      m.querySelector('#placeHint').textContent = 'Pin placed. Click again to move it.';
+      redraw();
+    });
+    m.querySelector('[name=type]').addEventListener('change', redraw);
+    m.querySelector('[name=id]').addEventListener('input', redraw);
+    m.querySelector('#fPhoto').addEventListener('change', (e) => {
+      const file = e.target.files[0]; if (!file) return;
+      const img = new Image();
+      img.onload = () => {
+        const scale = Math.min(1, 900 / img.width);
+        const c = document.createElement('canvas'); c.width = Math.round(img.width * scale); c.height = Math.round(img.height * scale);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        photo = c.toDataURL('image/jpeg', 0.72);
+        URL.revokeObjectURL(img.src);
+        m.querySelector('#photoPrev').innerHTML = `<img src="${photo}" alt="">`;
+        m.querySelector('#rmPhoto').hidden = false;
+      };
+      img.src = URL.createObjectURL(file);
+    });
+    m.querySelector('#rmPhoto').addEventListener('click', (e) => { photo = ''; m.querySelector('#photoPrev').innerHTML = HC_ART.band(m.querySelector('[name=type]').value); e.target.hidden = true; });
     m.querySelector('#sf').addEventListener('submit', (e) => {
       e.preventDefault();
       const f = e.target;
       const id = f.id.value.trim().toUpperCase();
-      if (!isEdit && db.sites.some((y) => y.id === id)) { m.querySelector('#sfErr').innerHTML = '<div class="alert error">That code is already used.</div>'; return; }
+      const err = (msg) => { m.querySelector('#sfErr').innerHTML = `<div class="alert error">${esc(msg)}</div>`; };
+      if (!id || !f.name.value.trim()) return err('Give the site a code and a name.');
+      if (!isEdit && db.sites.some((y) => y.id === id)) return err('That code is already used.');
       const upcoming = db.bookings.filter((b) => b.siteId === id && ['pending', 'confirmed'].includes(b.status) && b.depart > HC.today());
       Object.assign(x, {
         id, name: f.name.value.trim(), type: f.type.value, capacity: Math.max(1, +f.capacity.value || 1), rate: Math.max(0, +f.rate.value || 0),
         status: f.status.value, notes: f.notes.value.trim(), amenities: f.amenities.value.split(',').map((a) => a.trim()).filter(Boolean),
+        description: f.description.value.trim(), photo,
+        map: mapPos ? { x: mapPos[0], y: mapPos[1] } : null,
       });
       if (!isEdit) db.sites.push(x);
       closeModal();
-      commit(x.status === 'maintenance' && upcoming.length ? `Saved. ${upcoming.length} upcoming booking(s) on this site need moving.` : 'Site saved');
+      try { commit(x.status === 'maintenance' && upcoming.length ? `Saved. ${upcoming.length} upcoming booking(s) on this site need moving.` : 'Site saved'); }
+      catch (ex) { toast('Could not save: the photo may be too large for browser storage.'); }
     });
   }
 
@@ -707,6 +833,6 @@
     fn();
   }
   document.getElementById('newBookingTop').addEventListener('click', () => bookingForm());
-  window.addEventListener('hashchange', () => { closeModal(); route(); });
+  window.addEventListener('hashchange', () => { closeModal(); route(); window.scrollTo(0, 0); });
   route();
 })();

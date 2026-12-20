@@ -51,6 +51,22 @@ const HC = (() => {
   // Statuses that hold a site (block availability).
   const HOLDING = ['pending', 'confirmed', 'checked_in', 'checked_out'];
 
+  // Settings added after the first release; merged into older saved data on load.
+  const SETTINGS_EXTRA = {
+    phone: '+27 21 555 0199',
+    email: 'stay@happycampers.example',
+    address: 'River Road, Swellendam, Western Cape',
+    cancellationPolicy: 'Free cancellation online until the day before arrival.',
+    petPolicy: 'Dogs welcome on tent and RV sites and in the Lakeside Lodge. Keep them on a lead.',
+  };
+  const SITE_DESCRIPTIONS = {
+    tent: 'A flat grass pitch with space for a family tent and a car alongside.',
+    rv: 'A level stand for a caravan or motorhome, close to the ablution block.',
+    cabin: 'A wooden cabin with beds made up, a kitchenette and a stoep for braais.',
+    glamping: 'A furnished bell tent with real beds, linen and lanterns.',
+    lodge: 'A self-catering lodge on the water with room for a big family or two.',
+  };
+
   // ---------- seed data ----------
   function rng(seed) { // mulberry32, so the demo looks the same every reset
     return () => {
@@ -81,6 +97,7 @@ const HC = (() => {
       ['L1', 'Lakeside Lodge', 'lodge', 8, 1800, ['3 bedrooms', 'Full kitchen', 'Hot tub', 'Pet friendly']],
     ].map(([id, name, type, capacity, rate, amenities]) => ({
       id, name, type, capacity, rate, amenities, status: 'active', notes: '',
+      description: SITE_DESCRIPTIONS[type], photo: '', map: null,
     }));
     sites[4].status = 'maintenance';
     sites[4].notes = 'Drainage work until further notice';
@@ -159,6 +176,7 @@ const HC = (() => {
         maxNights: 14,
         houseRules: 'Quiet hours 22:00 to 07:00. One car per pitch. Dogs on leads. Fires in fire pits only.',
         retentionMonths: 24,
+        ...SETTINGS_EXTRA,
       },
       sites, guests, bookings,
     };
@@ -168,10 +186,19 @@ const HC = (() => {
   function load() {
     try {
       const raw = localStorage.getItem(KEY);
-      if (raw) return JSON.parse(raw);
+      if (raw) return migrate(JSON.parse(raw));
     } catch (e) { console.warn('Resetting unreadable demo data', e); }
     const db = seed();
     save(db);
+    return db;
+  }
+  function migrate(db) {
+    db.settings = { ...SETTINGS_EXTRA, ...db.settings };
+    db.sites.forEach((x) => {
+      if (x.description === undefined) x.description = SITE_DESCRIPTIONS[x.type] || '';
+      if (x.photo === undefined) x.photo = '';
+      if (x.map === undefined) x.map = null;
+    });
     return db;
   }
   function save(db) { localStorage.setItem(KEY, JSON.stringify(db)); }
@@ -194,6 +221,14 @@ const HC = (() => {
   function availableSites(db, { arrive, depart, people = 1, type = 'all' }) {
     return db.sites.filter((s) => s.status === 'active' && s.capacity >= people &&
       (type === 'all' || s.type === type) && isAvailable(db, s.id, arrive, depart));
+  }
+  /** First arrival date from `from` (within `horizon` days) when the site is free for `n` nights. */
+  function nextFree(db, siteId, from, n, horizon = 60) {
+    for (let i = 0; i <= horizon; i++) {
+      const a = addDays(from, i);
+      if (isAvailable(db, siteId, a, addDays(a, n))) return a;
+    }
+    return null;
   }
   function validateStay(db, arrive, depart) {
     if (!arrive || !depart) return 'Choose arrival and departure dates.';
@@ -281,7 +316,7 @@ const HC = (() => {
     KEY, SITE_TYPES, STATUS, HOLDING,
     fmt, parse, today, addDays, nights, pretty, esc, uid,
     load, save, reset,
-    site, guest, guestName, conflicts, isAvailable, availableSites, validateStay,
+    site, guest, guestName, conflicts, isAvailable, availableSites, validateStay, nextFree, SITE_DESCRIPTIONS,
     upsertGuest, createBooking, setStatus, findBooking, anonymiseGuest, log,
     toCSV, download,
   };

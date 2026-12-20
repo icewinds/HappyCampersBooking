@@ -82,5 +82,33 @@ const HC_ART = (() => {
     <text class="label" x="120" y="74">River</text><text class="label" x="600" y="460">Lake</text>
     <text class="label" x="366" y="24" font-size="12">Gate</text>`;
 
-  return { logo, band, scene, MAP_POS, mapBase };
+  const pos = (site) => (site.map ? [site.map.x, site.map.y] : MAP_POS[site.id] || null);
+
+  // Marker shape per stay type, so a tent reads differently from a cabin on the map.
+  const pinShape = (type, x, y) => {
+    switch (type) {
+      case 'tent': return { d: `<path class="mark" d="M${x} ${y - 20} L${x + 21} ${y + 14} L${x - 21} ${y + 14} Z" stroke-linejoin="round"/>`, ty: y + 9 };
+      case 'rv': return { d: `<rect class="mark" x="${x - 23}" y="${y - 14}" width="46" height="28" rx="9"/>`, ty: y + 4 };
+      case 'cabin': return { d: `<path class="mark" d="M${x - 18} ${y + 15} V${y - 3} L${x} ${y - 19} L${x + 18} ${y - 3} V${y + 15} Z" stroke-linejoin="round"/>`, ty: y + 8 };
+      case 'lodge': return { d: `<path class="mark" d="M${x - 25} ${y + 15} V${y - 3} L${x} ${y - 20} L${x + 25} ${y - 3} V${y + 15} Z" stroke-linejoin="round"/>`, ty: y + 8 };
+      default: return { d: `<circle class="mark" cx="${x}" cy="${y}" r="18"/>`, ty: y + 4 };
+    }
+  };
+
+  // Collapse the top-bar links behind a Menu button on small screens.
+  const mobileNav = () => {
+    const bar = document.querySelector('.topbar'); const nav = bar?.querySelector('nav');
+    if (!nav || bar.querySelector('.menu-btn')) return;
+    nav.id = nav.id || 'topnav';
+    const btn = document.createElement('button');
+    btn.className = 'menu-btn'; btn.type = 'button'; btn.textContent = 'Menu';
+    btn.setAttribute('aria-expanded', 'false'); btn.setAttribute('aria-controls', nav.id);
+    btn.addEventListener('click', () => {
+      const open = nav.classList.toggle('open'); btn.setAttribute('aria-expanded', String(open));
+    });
+    nav.addEventListener('click', (e) => { if (e.target.closest('a,button')) { nav.classList.remove('open'); btn.setAttribute('aria-expanded', 'false'); } });
+    bar.insertBefore(btn, nav);
+  };
+
+  return { logo, band, scene, MAP_POS, mapBase, pos, pinShape, mobileNav };
 })();
