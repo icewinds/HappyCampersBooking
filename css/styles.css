@@ -410,3 +410,10 @@ button.sort:hover { color: var(--pine-800); text-decoration: underline; }
 .modal { width: min(780px, 100%); }
 .keyshape .mark { fill: #7f8b85; stroke: #fff; stroke-width: 2; }
 .nowrap { white-space: nowrap; }
+@media (max-width: 640px) {
+  .topbar { flex-wrap: wrap; row-gap: var(--s2); }
+  .topbar .menu-btn { order: 2; }
+  .topbar .quickfind { order: 3; flex: 1 1 100%; max-width: none; margin-left: 0; }
+  .topbar nav { order: 4; }
+  .side { -webkit-mask-image: linear-gradient(to right, #000 85%, transparent); mask-image: linear-gradient(to right, #000 85%, transparent); padding-right: var(--s5); }
+}

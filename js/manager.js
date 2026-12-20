@@ -4,7 +4,7 @@
   const { esc } = HC;
   let db = HC.load();
   let calStart = HC.addDays(HC.today(), -1);
-  let calDays = 14;
+  let calDays = window.innerWidth < 640 ? 7 : 14; // phones start on a week view
   let dashOffset = 0;
   const filters = { status: 'active', q: '', range: 'all', sort: 'arrive', dir: 1 };
   let visitorQ = '';

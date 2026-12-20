@@ -218,7 +218,9 @@
       document.getElementById('clearAll').addEventListener('click', () => { state.type = 'all'; state.features.clear(); renderResults(); });
       return;
     }
-    const groups = Object.keys(HC.SITE_TYPES).map((t) => [t, matching.filter((s) => s.type === t)]).filter(([, l]) => l.length);
+    const groups = Object.keys(HC.SITE_TYPES).map((t) => [t, matching.filter((s) => s.type === t)]).filter(([, l]) => l.length)
+      // Types with something free come first, so guests see bookable stays before sold-out ones
+      .sort(([, a], [, b]) => (b.some((s) => freeIds.has(s.id) && s.capacity >= people())) - (a.some((s) => freeIds.has(s.id) && s.capacity >= people())));
     body.innerHTML = groups.map(([t, list]) => {
       const freeCount = list.filter((s) => freeIds.has(s.id) && s.capacity >= people()).length;
       const sorted = [...list].sort((a, b) => (freeIds.has(b.id) && b.capacity >= people()) - (freeIds.has(a.id) && a.capacity >= people()));
