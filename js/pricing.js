@@ -1,55 +1,46 @@
 // Happy Campers per-head subscription pricing.
-// Campsites with FREE_HEADS or fewer heads in a month pay nothing.
-// Above that they pay RATE_ZAR per head per month.
+// Billing is on a campsite's maximum occupancy (how many people it can hold),
+// not on booked guests. Sites with FREE_HEADS or fewer pay nothing; above that,
+// every head is charged at RATE_ZAR per month (16 heads = R16).
 // Plain ES module, no dependencies, works in the browser (GitHub Pages) and Node.
 
 export const FREE_HEADS = 15;
 export const RATE_ZAR = 1;
-// "all": once over the limit, every head is charged (16 heads = R16).
-// "excess": only heads above the limit are charged (16 heads = R1).
+// "all": once over the limit, every head is charged (decided by Jason, 2026-12-20).
+// "excess": only heads above the limit are charged.
 export const CHARGE_MODE = "all";
 // Small bills are carried forward until the balance reaches this, or 3 months pass.
 export const MIN_COLLECT_ZAR = 50;
 export const MAX_CARRY_MONTHS = 3;
 
-const DAY = 86400000;
-const toDate = (d) => (d instanceof Date ? d : new Date(d + "T00:00:00Z"));
-
-// Billing month as [start, endExclusive) in UTC. month is 1-12.
-function monthRange(year, month) {
-  return [Date.UTC(year, month - 1, 1), Date.UTC(year, month, 1)];
-}
-
-// A stay overlaps the month if any night falls inside it.
-// checkIn is the first night; checkOut is the departure day (not a night).
-function overlaps(booking, start, end) {
-  const inT = toDate(booking.checkIn).getTime();
-  const outT = toDate(booking.checkOut).getTime();
-  return inT < end && outT > start && outT > inT;
-}
-
-function guestKey(g) {
-  if (g.idNumber) return "id:" + String(g.idNumber).replace(/\s+/g, "").toUpperCase();
-  return "np:" + String(g.name || "").trim().toLowerCase() + "|" + String(g.phone || "").replace(/\D/g, "");
+/**
+ * Maximum occupancy of a campsite: the sum of each unit's max people
+ * (pitches, chalets, rooms), or a single maxOccupancy figure if given.
+ * site: { maxOccupancy?, units?: [{ name, maxPeople, count? }] }
+ */
+export function maxOccupancy(site) {
+  if (Number.isFinite(site.maxOccupancy)) return site.maxOccupancy;
+  return (site.units || []).reduce((sum, u) => sum + (u.maxPeople || 0) * (u.count ?? 1), 0);
 }
 
 /**
- * Count billable heads for one campsite in one month.
- * bookings: [{ status, checkIn:"YYYY-MM-DD", checkOut:"YYYY-MM-DD", partySize, guests:[{name, phone, idNumber}] }]
- * Each named guest counts once per month across bookings; unnamed party members count per booking.
+ * Billable heads for a month. If the manager changed capacity during the month,
+ * pass history: [{ from:"YYYY-MM-DD", maxOccupancy }] and the highest value in
+ * force at any point in the month is used.
  */
-export function countHeads(bookings, year, month) {
-  const [start, end] = monthRange(year, month);
-  const named = new Set();
-  let anonymous = 0;
-  for (const b of bookings) {
-    if (b.status === "cancelled" || b.status === "no-show") continue;
-    if (!overlaps(b, start, end)) continue;
-    const guests = b.guests || [];
-    for (const g of guests) named.add(guestKey(g));
-    anonymous += Math.max(0, (b.partySize || guests.length) - guests.length);
+export function billableHeads(site, year, month, history = []) {
+  const start = Date.UTC(year, month - 1, 1);
+  const end = Date.UTC(year, month, 1);
+  const sorted = [...history].sort((a, b) => a.from.localeCompare(b.from));
+  let inForceAtStart = null;
+  let peak = 0;
+  for (const h of sorted) {
+    const t = Date.parse(h.from + "T00:00:00Z");
+    if (t <= start) inForceAtStart = h.maxOccupancy;
+    else if (t < end) peak = Math.max(peak, h.maxOccupancy);
   }
-  return named.size + anonymous;
+  if (!sorted.length) return maxOccupancy(site);
+  return Math.max(peak, inForceAtStart ?? 0);
 }
 
 /** Monthly fee in rand for a head count. */
@@ -59,9 +50,9 @@ export function monthlyFee(heads, { freeHeads = FREE_HEADS, rate = RATE_ZAR, mod
   return Math.round(billable * rate * 100) / 100;
 }
 
-/** Statement for one campsite and month. carried = unpaid balance brought forward, carriedMonths = how many months it has been carried. */
-export function statement(bookings, year, month, { carried = 0, carriedMonths = 0, ...opts } = {}) {
-  const heads = countHeads(bookings, year, month);
+/** Statement for one campsite and month. carried = unpaid balance brought forward. */
+export function statement(site, year, month, { carried = 0, carriedMonths = 0, history = [], ...opts } = {}) {
+  const heads = billableHeads(site, year, month, history);
   const fee = monthlyFee(heads, opts);
   const balance = Math.round((carried + fee) * 100) / 100;
   const months = balance > 0 ? carriedMonths + 1 : 0;

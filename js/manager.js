@@ -255,36 +255,37 @@
       app.innerHTML = '<h1>Plan & billing</h1><p class="muted">Loading…</p>';
       let P;
       try { P = await import('./pricing.js'); } catch (e) { app.innerHTML = `<div class="alert error">Could not load pricing module: ${esc(e.message)}</div>`; return; }
-      // Adapt this demo's bookings to the pricing module's shape.
-      const shaped = db.bookings.map((b) => {
-        const lead = g(b);
-        return {
-          status: b.status === 'no_show' ? 'no-show' : b.status,
-          checkIn: b.arrive, checkOut: b.depart, partySize: people(b),
-          guests: [{ name: HC.guestName(lead), phone: lead?.phone, idNumber: lead?.idNumber },
-            ...b.party.filter((p) => p.name).map((p) => ({ name: p.name }))],
-        };
+      // Billing is on maximum occupancy: every open site counts at its full capacity.
+      const open = db.sites.filter((x) => x.status === 'active');
+      const groups = {};
+      open.forEach((x) => {
+        const k = `${x.type}|${x.capacity}`;
+        groups[k] = groups[k] || { name: `${HC.SITE_TYPES[x.type]} sleeping ${x.capacity}`, maxPeople: x.capacity, count: 0 };
+        groups[k].count++;
       });
+      const units = Object.values(groups).sort((a, b) => a.name.localeCompare(b.name));
+      const campsite = { units };
+      const heads = P.maxOccupancy(campsite);
       const now = new Date();
-      const months = [-2, -1, 0, 1].map((o) => { const d = new Date(now.getFullYear(), now.getMonth() + o, 1); return [d.getFullYear(), d.getMonth() + 1]; });
-      let carried = 0, carriedMonths = 0;
-      const rows = months.map(([y, m]) => {
-        const st = P.statement(shaped, y, m, { carried, carriedMonths });
-        carried = st.action === 'carry forward' ? st.balance : 0; carriedMonths = st.carriedMonths;
-        return { y, m, st };
-      });
+      const st = P.statement(campsite, now.getFullYear(), now.getMonth() + 1);
+      const closed = db.sites.length - open.length;
       app.innerHTML = `
         <h1>Plan & billing</h1>
-        <div class="alert info">This is what the campsite pays for using Happy Campers, not guest payments. The first ${P.FREE_HEADS} heads a month are free, then ${P.formatZAR(P.RATE_ZAR)} per head (${P.CHARGE_MODE === 'all' ? 'every head counts once over the limit' : 'only heads above the limit are charged'}). Small amounts are carried forward until they reach ${P.formatZAR(P.MIN_COLLECT_ZAR)} or ${P.MAX_CARRY_MONTHS} months pass.</div>
-        <div class="card table-wrap">
+        <div class="alert info">This is what the campsite pays to use Happy Campers, not guest payments. It's based on how many people the site can hold. Up to ${P.FREE_HEADS} heads is free. Above that, every head is charged at ${P.formatZAR(P.RATE_ZAR)} a month.</div>
+        <div class="grid grid-stats">
+          <div class="card stat"><div class="n">${heads}</div><div class="l">Maximum occupancy (heads)</div></div>
+          <div class="card stat"><div class="n">${P.formatZAR(st.fee)}</div><div class="l">Fee for ${now.toLocaleDateString(undefined, { month: 'long' })}</div></div>
+          <div class="card stat"><div class="n">${P.formatZAR(P.monthlyFee(P.FREE_HEADS + 1))}</div><div class="l">Fee at ${P.FREE_HEADS + 1} heads, for comparison</div></div>
+        </div>
+        <div class="card table-wrap" style="margin-top:1rem">
+          <h3>Capacity by unit</h3>
           <table>
-            <thead><tr><th>Month</th><th>Heads</th><th>Fee</th><th>Balance</th><th>Action</th></tr></thead>
-            <tbody>${rows.map(({ y, m, st }) => `<tr>
-              <td>${new Date(y, m - 1, 1).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}${y === now.getFullYear() && m === now.getMonth() + 1 ? ' <span class="badge pending">so far</span>' : ''}</td>
-              <td>${st.heads}</td><td>${P.formatZAR(st.fee)}</td><td>${P.formatZAR(st.balance)}</td><td>${esc(st.action)}</td></tr>`).join('')}</tbody>
+            <thead><tr><th>Unit</th><th>Count</th><th>Sleeps each</th><th>Heads</th></tr></thead>
+            <tbody>${units.map((u) => `<tr><td>${esc(u.name)}</td><td>${u.count}</td><td>${u.maxPeople}</td><td>${u.count * u.maxPeople}</td></tr>`).join('')}
+              <tr><td><strong>Total</strong></td><td><strong>${open.length}</strong></td><td></td><td><strong>${heads}</strong></td></tr></tbody>
           </table>
         </div>
-        <p class="muted small">Heads are unique registered guests in the month, including named party members. Cancelled and no-show stays don't count.</p>`;
+        <p class="muted small">${closed ? `${closed} site(s) closed for maintenance are not counted. ` : ''}Change a site's capacity or status under Sites & units and this updates. Statement action this month: ${esc(st.action)}.</p>`;
     },
 
     settings() {
