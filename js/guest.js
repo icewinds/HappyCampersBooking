@@ -173,6 +173,10 @@
       <div id="resultsBody"></div>`;
     out.querySelectorAll('[data-shift]').forEach((b) => b.addEventListener('click', () => shiftDates(+b.dataset.shift)));
     out.querySelectorAll('[data-type]').forEach((b) => b.addEventListener('click', () => { state.type = b.dataset.type; renderResults(); }));
+    // On phones the stay-type tabs scroll sideways; keep the chosen one in view after the re-render.
+    const tabRow = out.querySelector('.type-tabs');
+    const activeTab = tabRow.querySelector('[aria-pressed="true"]');
+    if (activeTab && tabRow.scrollWidth > tabRow.clientWidth) tabRow.scrollLeft = activeTab.getBoundingClientRect().left - tabRow.getBoundingClientRect().left - (tabRow.clientWidth - activeTab.offsetWidth) / 2;
     out.querySelectorAll('[data-feat]').forEach((c) => c.addEventListener('change', () => {
       c.checked ? state.features.add(c.dataset.feat) : state.features.delete(c.dataset.feat);
       renderResults(); document.getElementById('featDrop').open = true;
