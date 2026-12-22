@@ -51,6 +51,23 @@ const HC = (() => {
   // Statuses that hold a site (block availability).
   const HOLDING = ['pending', 'confirmed', 'checked_in', 'checked_out'];
 
+  // How an extra is charged. 'day' extras are hired for days the guest picks.
+  const EXTRA_UNITS = {
+    night: { label: 'Per night, for the whole stay', short: 'a night' },
+    day: { label: 'Per day, guest picks the days', short: 'a day' },
+    stay: { label: 'Once per item', short: 'each' },
+  };
+  // stock: how many can be out at once; null means it never runs out.
+  const SAMPLE_EXTRAS = [
+    ['hot-tub', 'Wood-fired hot tub', 'night', 450, 2, 'Set up at your site and filled before you arrive. Wood included.'],
+    ['kayak', 'Double kayak', 'day', 250, 4, 'With paddles and life jackets.'],
+    ['sup', 'Paddleboard', 'day', 200, 3, 'With a paddle and leash.'],
+    ['bike', 'Mountain bike', 'day', 180, 4, 'With a helmet.'],
+    ['firewood', 'Bag of firewood', 'stay', 45, null, 'Waiting at your site when you arrive.'],
+  ];
+  const sampleExtras = () => SAMPLE_EXTRAS.map(([id, name, unit, price, stock, description]) =>
+    ({ id, name, unit, price, stock, description, status: 'active' }));
+
   // Settings added after the first release; merged into older saved data on load.
   const SETTINGS_EXTRA = {
     phone: '+27 21 555 0199',
@@ -161,6 +178,7 @@ const HC = (() => {
           status,
           onlineCheckIn: status === 'checked_in' || (status === 'confirmed' && r() > 0.5),
           notes: '',
+          extras: [],
           createdAt: addDays(t, day - 10 - Math.floor(r() * 30)) + 'T10:00:00',
           history: [{ at: new Date().toISOString(), what: 'Created (demo seed)' }],
         });
@@ -168,7 +186,7 @@ const HC = (() => {
       }
     });
 
-    return {
+    const db = {
       version: 1,
       settings: {
         name: 'Happy Campers',
@@ -182,8 +200,18 @@ const HC = (() => {
         retentionMonths: 24,
         ...SETTINGS_EXTRA,
       },
-      sites, guests, bookings,
+      sites, guests, bookings, extras: sampleExtras(),
     };
+    // Its own random stream, so adding extras leaves the sample bookings as they were.
+    const rx = rng(7);
+    bookings.forEach((b) => {
+      if (rx() > 0.4) return;
+      const x = db.extras[Math.floor(rx() * db.extras.length)];
+      const line = { extraId: x.id, name: x.name, unit: x.unit, price: x.price, qty: x.unit === 'night' ? 1 : 1 + Math.floor(rx() * 2) };
+      if (x.unit === 'day') line.days = stayDates(b.arrive, b.depart).slice(0, 2);
+      if (!checkExtras(db, [line], b.arrive, b.depart, b.id)) b.extras = [line];
+    });
+    return db;
   }
 
   // ---------- vehicles ----------
@@ -241,6 +269,8 @@ const HC = (() => {
       setVehicles(b, [{ reg: b.vehicleReg }]);
       if (['checked_in', 'checked_out'].includes(b.status)) b.vehicles.forEach((v) => { v.arrivedAt = b.checkedInAt || `${b.arrive}T14:00:00`; });
     });
+    if (!db.extras) db.extras = sampleExtras();
+    db.bookings.forEach((b) => { if (!b.extras) b.extras = []; });
     return db;
   }
   function save(db) { localStorage.setItem(KEY, JSON.stringify(db)); }
@@ -280,6 +310,49 @@ const HC = (() => {
     return '';
   }
 
+  // ---------- extras ----------
+  // A booking's extras are lines: { extraId, name, unit, price, qty, days? }. Name, unit and
+  // price are copied when booked, so later changes to the extra don't alter existing bookings.
+  const extra = (db, id) => db.extras.find((x) => x.id === id);
+  const stayDates = (arrive, depart) => Array.from({ length: Math.max(0, nights(arrive, depart)) }, (_, i) => addDays(arrive, i));
+
+  /** Lines in use on a date, as [{ booking, line }]. */
+  function extrasOn(db, date, ignoreId) {
+    return db.bookings.filter((b) => b.id !== ignoreId && HOLDING.includes(b.status) && b.arrive <= date && date < b.depart)
+      .flatMap((b) => b.extras.filter((l) => l.unit !== 'day' || l.days.includes(date)).map((line) => ({ booking: b, line })));
+  }
+  /** How many of an extra are free on a date (Infinity when it isn't limited). */
+  function extraFree(db, id, date, ignoreId) {
+    const x = extra(db, id);
+    if (!x || x.stock == null) return Infinity;
+    const used = extrasOn(db, date, ignoreId).filter(({ line }) => line.extraId === id).reduce((n, { line }) => n + line.qty, 0);
+    return Math.max(0, x.stock - used);
+  }
+  /** Returns a message if there isn't enough stock for these lines, or ''. */
+  function checkExtras(db, lines, arrive, depart, ignoreId) {
+    for (const l of lines) {
+      for (const d of l.unit === 'day' ? l.days : stayDates(arrive, depart)) {
+        const free = extraFree(db, l.extraId, d, ignoreId);
+        if (free < l.qty) return `${l.name}: ${free ? `only ${free}` : 'none'} free on ${pretty(d)}.`;
+      }
+    }
+    return '';
+  }
+  /**
+   * Lines adjusted for new dates. If the stay keeps its length it has moved, so hire days
+   * move with it. Otherwise hire days outside the new dates are dropped.
+   */
+  function refitExtras(lines, from, to) {
+    const shift = nights(from.arrive, from.depart) === nights(to.arrive, to.depart) ? nights(from.arrive, to.arrive) : 0;
+    return lines.map((l) => l.unit !== 'day' ? { ...l }
+      : { ...l, days: l.days.map((d) => addDays(d, shift)).filter((d) => d >= to.arrive && d < to.depart) })
+      .filter((l) => l.unit !== 'day' || l.days.length);
+  }
+  const extraCost = (l, arrive, depart) => l.price * l.qty * (l.unit === 'night' ? nights(arrive, depart) : l.unit === 'day' ? l.days.length : 1);
+  const extrasTotal = (lines, arrive, depart) => lines.reduce((n, l) => n + extraCost(l, arrive, depart), 0);
+  /** Estimated value of a booking: site plus extras. */
+  const bookingTotal = (db, b) => site(db, b.siteId).rate * nights(b.arrive, b.depart) + extrasTotal(b.extras, b.arrive, b.depart);
+
   // ---------- commands ----------
   function log(b, what) { b.history.push({ at: new Date().toISOString(), what }); }
 
@@ -301,8 +374,10 @@ const HC = (() => {
     if (!isAvailable(db, data.siteId, data.arrive, data.depart)) throw new Error('Sorry, that site was just booked for those dates.');
     const s = site(db, data.siteId);
     if ((data.adults + data.children) > s.capacity) throw new Error(`${s.name} sleeps up to ${s.capacity}.`);
+    const short = checkExtras(db, data.extras || [], data.arrive, data.depart);
+    if (short) throw Object.assign(new Error(short), { code: 'extras' });
     const b = {
-      id: uid('b'), ref: makeRef(db), party: [], pets: 0, eta: '', requests: '', notes: '', vehicleReg: '',
+      id: uid('b'), ref: makeRef(db), party: [], pets: 0, eta: '', requests: '', notes: '', vehicleReg: '', extras: [],
       onlineCheckIn: false, createdAt: new Date().toISOString(), history: [],
       status: by === 'guest' && db.settings.requireApproval ? 'pending' : 'confirmed',
       source: by === 'guest' ? 'online' : 'phone',
@@ -375,11 +450,12 @@ const HC = (() => {
   }
 
   return {
-    KEY, SITE_TYPES, STATUS, HOLDING,
+    KEY, SITE_TYPES, STATUS, HOLDING, EXTRA_UNITS,
     fmt, parse, today, addDays, nights, pretty, esc, uid,
     load, save, reset,
     site, guest, guestName, conflicts, isAvailable, availableSites, validateStay, nextFree, SITE_DESCRIPTIONS,
     carName, carsIn, setVehicles, checkInCars, undoCarCheckIn,
+    extra, stayDates, extrasOn, extraFree, checkExtras, refitExtras, extraCost, extrasTotal, bookingTotal,
     upsertGuest, createBooking, setStatus, findBooking, anonymiseGuest, log,
     toCSV, download,
   };

@@ -27,6 +27,7 @@
   const people = (b) => b.adults + b.children;
   const carsLeft = (b) => (b.status === 'checked_in' ? b.vehicles.length - HC.carsIn(b) : 0);
   const clock = (iso) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const money = (n) => HC_EXTRAS.money(db, n);
   const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
 
   function toast(msg, undo) {
@@ -91,7 +92,7 @@
       const row = (b, btn, { showDates = false, cars = false } = {}) => `
         <div class="list-item">
           <div><strong>${esc(HC.guestName(g(b)))}</strong> · ${esc(s(b).name)}${ready(b) && b.status === 'confirmed' ? ' <span class="badge checked_in">Ready</span>' : ''}<br>
-            <span class="muted small">${showDates ? `${dates(b)} · ` : ''}${plural(people(b), 'guest')} · ${plural(HC.nights(b.arrive, b.depart), 'night')}${b.eta ? ` · ETA ${esc(b.eta)}` : ''}${b.requests ? ' · has a request' : ''}</span></div>
+            <span class="muted small">${showDates ? `${dates(b)} · ` : ''}${plural(people(b), 'guest')} · ${plural(HC.nights(b.arrive, b.depart), 'night')}${b.eta ? ` · ETA ${esc(b.eta)}` : ''}${b.requests ? ' · has a request' : ''}${b.extras.length ? ` · ${esc(HC_EXTRAS.list(b))}` : ''}</span></div>
           <div class="actions">${btn}<button class="btn small secondary" data-open="${b.id}">View</button></div>
           ${cars && b.vehicles.length > 1 ? `<div class="car-lines">${carRows(b)}</div>` : ''}
         </div>`;
@@ -104,6 +105,9 @@
       };
       const carsDue = arrivals.reduce((n, b) => n + b.vehicles.length, 0);
       const carsHere = arrivals.reduce((n, b) => n + HC.carsIn(b), 0);
+      // Whole-stay extras need setting up on arrival day; daily hires are needed on each hire day.
+      const needed = HC.extrasOn(db, day).filter(({ booking, line }) => line.unit === 'day' || booking.arrive === day)
+        .sort((a, b) => a.line.name.localeCompare(b.line.name) || s(a.booking).name.localeCompare(s(b.booking).name));
       const inHouse = onSite.slice().sort((a, b) => s(a).name.localeCompare(s(b).name));
       const week = Array.from({ length: 7 }, (_, i) => HC.addDays(t, i + 1)).map((d) => [d, live.filter((b) => b.arrive === d).length]);
       app.innerHTML = `
@@ -126,6 +130,8 @@
         <div class="grid grid-2" style="margin-top:var(--s4)">
           <div class="card"><div class="panel-head"><h2 class="h3">Arrivals</h2><span class="n">${isToday && carsDue ? `<span class="small">${carsHere} of ${plural(carsDue, 'car')} in</span> · ` : ''}${arrivals.length}</span></div>${arrivals.map((b) => row(b, arrivalBtn(b), { cars: isToday })).join('') || `<div class="empty">No arrivals ${dayName.toLowerCase()}. Walk-ins can be added with New booking.</div>`}</div>
           <div class="card"><div class="panel-head"><h2 class="h3">Departures</h2><span class="n">${departures.length}</span></div>${departures.map((b) => row(b, isToday ? `<button class="btn small" data-act="checked_out" data-id="${b.id}">Check out</button>` : '')).join('') || `<div class="empty">Nobody is due to leave ${dayName.toLowerCase()}.</div>`}</div>
+          ${db.extras.length ? `<div class="card"><div class="panel-head"><h2 class="h3">Extras to get ready</h2><span class="n">${needed.length}</span></div>
+            ${needed.map(({ booking, line }) => `<div class="list-item compact"><span><strong>${line.qty} × ${esc(line.name)}</strong> · ${esc(s(booking).name)} · ${esc(HC.guestName(g(booking)))}${booking.status === 'pending' ? ` ${badge('pending')}` : ''}</span><button class="btn small secondary" data-open="${booking.id}">View</button></div>`).join('') || `<div class="empty">No extras to set up or hand out ${dayName.toLowerCase()}.</div>`}</div>` : ''}
           <div class="card"><div class="panel-head"><h2 class="h3">Waiting for approval</h2><span class="n">${pending.length}</span></div>${pending.slice(0, 5).map((b) => row(b, `<button class="btn small" data-act="confirmed" data-id="${b.id}">Approve</button><button class="btn small danger" data-act="cancelled" data-id="${b.id}">Decline</button>`, { showDates: true })).join('') || '<div class="empty">Nothing to approve. Online bookings confirm automatically unless approval is switched on in Settings.</div>'}${pending.length > 5 ? `<p class="small"><a href="#bookings" id="allPending">See all ${pending.length} pending</a></p>` : ''}</div>
           <div class="card"><div class="panel-head"><h2 class="h3">On site now</h2><span class="n">${inHouse.length}</span></div>
             ${inHouse.map((b) => `<div class="list-item compact"><span><strong>${esc(s(b).name)}</strong> · ${esc(HC.guestName(g(b)))}</span>${carsLeft(b) ? `<button class="btn small secondary nowrap" data-open="${b.id}">${plural(carsLeft(b), 'car')} to come</button>` : ''}<span class="muted small nowrap">leaves ${b.depart === HC.today() ? 'today' : HC.pretty(b.depart, { weekday: 'short' }) + ' ' + HC.parse(b.depart).getDate()}</span></div>`).join('') || '<div class="empty">Nobody is checked in.</div>'}
@@ -271,9 +277,9 @@
       document.getElementById('newB').onclick = () => bookingForm();
       document.getElementById('csvB').onclick = () => {
         HC.download(`bookings-${HC.today()}.csv`, HC.toCSV([
-          ['Ref', 'Status', 'Site', 'Arrive', 'Depart', 'Nights', 'Adults', 'Children', 'Pets', 'Guest', 'Email', 'Phone', 'Vehicle', 'Cars', 'Cars arrived', 'Source', 'Requests'],
+          ['Ref', 'Status', 'Site', 'Arrive', 'Depart', 'Nights', 'Adults', 'Children', 'Pets', 'Guest', 'Email', 'Phone', 'Vehicle', 'Cars', 'Cars arrived', 'Source', 'Requests', 'Extras', 'Est. value'],
           ...list.map((b) => [b.ref, HC.STATUS[b.status], s(b)?.name, b.arrive, b.depart, HC.nights(b.arrive, b.depart), b.adults, b.children, b.pets,
-            HC.guestName(g(b)), g(b)?.email, g(b)?.phone, b.vehicleReg, b.vehicles.length, HC.carsIn(b), b.source, b.requests]),
+            HC.guestName(g(b)), g(b)?.email, g(b)?.phone, b.vehicleReg, b.vehicles.length, HC.carsIn(b), b.source, b.requests, HC_EXTRAS.list(b), HC.bookingTotal(db, b)]),
         ]));
       };
       bindCommon();
@@ -337,6 +343,33 @@
         <p class="muted small">Rates are shown to guests as an estimate only. Payment is handled outside this system.</p>`;
       document.getElementById('addSite').onclick = () => siteForm();
       app.querySelectorAll('[data-site]').forEach((tr) => tr.addEventListener('click', () => siteForm(HC.site(db, tr.dataset.site))));
+    },
+
+    extras() {
+      const t = HC.today();
+      const week = Array.from({ length: 7 }, (_, i) => HC.addDays(t, i));
+      const used = (x, d) => HC.extrasOn(db, d).filter(({ line }) => line.extraId === x.id).reduce((n, { line }) => n + line.qty, 0);
+      app.innerHTML = `
+        <div class="spread"><h1>Extras</h1><button class="btn" id="addExtra">+ Add extra</button></div>
+        <p class="muted">Things guests can add to a stay, such as hot tubs, kayaks or firewood. They see these when they book, and can't book more than you have.</p>
+        ${db.extras.length ? `<div class="card table-wrap">
+          <table>
+            <thead><tr><th>Name</th><th>Price</th><th>You have</th><th>Out today</th><th>Busiest day this week</th><th>Status</th></tr></thead>
+            <tbody>${db.extras.map((x) => {
+              const [n, d] = week.map((w) => [used(x, w), w]).reduce((a, b) => (b[0] > a[0] ? b : a));
+              return `<tr class="clickable" data-extra="${esc(x.id)}">
+                <td class="wraps"><button type="button" class="linklike">${esc(x.name)}</button><br><span class="muted small">${esc(x.description)}</span></td>
+                <td class="nowrap">${esc(money(x.price))} ${HC.EXTRA_UNITS[x.unit].short}</td>
+                <td>${x.stock ?? 'No limit'}</td><td>${used(x, t)}</td>
+                <td>${n ? `${n} on ${HC.pretty(d)}${x.stock != null && n > x.stock ? ' <span class="badge cancelled">Overbooked</span>' : n === x.stock ? ' <span class="badge pending">Fully booked</span>' : ''}` : '<span class="muted">None booked</span>'}</td>
+                <td><span class="badge ${x.status === 'active' ? 'active' : 'checked_out'}">${x.status === 'active' ? 'On offer' : 'Hidden'}</span></td>
+              </tr>`;
+            }).join('')}</tbody>
+          </table>
+        </div>` : '<div class="card empty">No extras yet. Add one and guests can choose it when they book.</div>'}
+        <p class="muted small">Guests pay you for extras at the site. They don't change your Happy Campers fee.</p>`;
+      document.getElementById('addExtra').onclick = () => extraForm();
+      app.querySelectorAll('[data-extra]').forEach((tr) => tr.addEventListener('click', () => extraForm(HC.extra(db, tr.dataset.extra))));
     },
 
     async billing() {
@@ -478,12 +511,18 @@
         e.preventDefault();
         if (!canDrop(td)) return;
         const b = dragging;
-        const before = { siteId: b.siteId, arrive: b.arrive, depart: b.depart };
-        Object.assign(b, target(td));
+        const before = { siteId: b.siteId, arrive: b.arrive, depart: b.depart, extras: b.extras };
+        const to = target(td);
+        const extras = HC.refitExtras(b.extras, b, to);
+        const short = HC.checkExtras(db, extras, to.arrive, to.depart, b.id);
+        if (short) { toast(`Not moved. ${short}`); return; }
+        Object.assign(b, to, { extras });
         HC.log(b, `Moved on calendar: ${before.siteId} ${before.arrive} → ${b.siteId} ${b.arrive}`);
         HC.save(db); route();
         toast(`${b.ref} moved to ${HC.site(db, b.siteId).name}, ${HC.pretty(b.arrive)}`, () => {
           if (!HC.isAvailable(db, before.siteId, before.arrive, before.depart, b.id)) { toast('Can\'t undo: the old slot has been taken.'); return; }
+          const gone = HC.checkExtras(db, before.extras, before.arrive, before.depart, b.id);
+          if (gone) { toast(`Can't undo. ${gone}`); return; }
           Object.assign(b, before); HC.log(b, 'Move undone'); commit('Move undone');
         });
       });
@@ -633,8 +672,9 @@
         <dt>Cars</dt><dd>${b.vehicles.length ? `${HC.carsIn(b)} of ${b.vehicles.length} arrived<div class="car-lines">${carRows(b)}</div>` : 'None'}</dd>
         <dt>ETA</dt><dd>${esc(b.eta || 'Not given')}${b.onlineCheckIn ? ' · ✅ checked in online' : ''}</dd>
         <dt>Requests</dt><dd>${esc(b.requests || 'None')}</dd>
+        <dt>Extras</dt><dd>${b.extras.map((l) => esc(HC_EXTRAS.label(l))).join('<br>') || 'None'}</dd>
         <dt>Source</dt><dd>${esc(b.source)} · booked ${new Date(b.createdAt).toLocaleDateString()}</dd>
-        <dt>Est. value</dt><dd>${esc(cur())}${site.rate * HC.nights(b.arrive, b.depart)} <span class="muted small">(settled outside the system)</span></dd>
+        <dt>Est. value</dt><dd>${esc(money(HC.bookingTotal(db, b)))} <span class="muted small">(${b.extras.length ? `${esc(money(HC.extrasTotal(b.extras, b.arrive, b.depart)))} of it extras, ` : ''}settled outside the system)</span></dd>
       </dl>
       <div class="actions">${next.map(([st, label, cls]) => `<button class="btn ${cls}" data-to="${st}">${label}</button>`).join('')}
         ${['pending', 'confirmed', 'checked_in'].includes(b.status) ? '<button class="btn secondary" id="edit">Edit / move</button>' : ''}</div>
@@ -647,6 +687,10 @@
     m.querySelectorAll('[data-to]').forEach((btn) => btn.addEventListener('click', () => {
       if (btn.dataset.to === 'confirmed' && b.status !== 'pending' && !HC.isAvailable(db, b.siteId, b.arrive, b.depart, b.id)) {
         toast('That site has been rebooked for those dates. Edit the booking to move it.'); return;
+      }
+      if (btn.dataset.to === 'confirmed' && b.status !== 'pending') {
+        const short = HC.checkExtras(db, b.extras, b.arrive, b.depart, b.id);
+        if (short) { toast(`Can't reinstate. ${short}`); return; }
       }
       if (btn.dataset.to === 'checked_in') { quickCheckIn(b); if (b.status === 'checked_in') bookingModal(b); return; }
       act(b, btn.dataset.to); bookingModal(b);
@@ -693,6 +737,7 @@
         </div>`}
         <div class="field"><label>Cars in the group</label>${HC_CARS.markup(d.vehicles || [])}</div>
         <div class="field"><label>Requests</label><input name="requests" value="${esc(d.requests || '')}"></div>
+        ${db.extras.some((x) => x.status === 'active') || d.extras?.length ? '<fieldset><legend>Extras</legend><div id="bfExtras"></div></fieldset>' : ''}
         <div id="bfErr"></div>
         <div class="actions"><button class="btn" type="submit">${isEdit ? 'Save changes' : 'Create booking'}</button></div>
       </form>`);
@@ -713,6 +758,9 @@
     };
     ['arrive', 'depart', 'adults', 'children'].forEach((k) => f[k].addEventListener('change', fillSites));
     fillSites();
+    const box = m.querySelector('#bfExtras');
+    const picker = box && HC_EXTRAS.picker(box, { db, arrive: d.arrive, depart: d.depart, lines: d.extras, ignoreId: existing.id });
+    ['arrive', 'depart'].forEach((k) => f[k].addEventListener('change', () => picker?.setStay(f.arrive.value, f.depart.value)));
     if (f.source) f.source.value = d.source;
     if (f.guestId) f.guestId.addEventListener('change', () => m.querySelector('#newGuest').classList.toggle('hidden', !!f.guestId.value));
     f.addEventListener('submit', (e) => {
@@ -721,7 +769,7 @@
       const data = {
         siteId: f.siteId.value, arrive: f.arrive.value, depart: f.depart.value,
         adults: Math.max(1, +f.adults.value || 1), children: Math.max(0, +f.children.value || 0), pets: Math.max(0, +f.pets.value || 0),
-        requests: f.requests.value.trim(),
+        requests: f.requests.value.trim(), extras: picker ? picker.get() : [],
       };
       if (!data.siteId) return err('Choose a free site.');
       try {
@@ -732,6 +780,10 @@
           const changes = [];
           if (data.siteId !== existing.siteId) changes.push(`site ${existing.siteId} → ${data.siteId}`);
           if (data.arrive !== existing.arrive || data.depart !== existing.depart) changes.push(`dates ${existing.arrive}–${existing.depart} → ${data.arrive}–${data.depart}`);
+          const short = HC.checkExtras(db, data.extras, data.arrive, data.depart, existing.id);
+          if (short) return err(short);
+          const wasExtras = HC_EXTRAS.list(existing), nowExtras = HC_EXTRAS.list(data);
+          if (wasExtras !== nowExtras) changes.push(`extras ${wasExtras || 'none'} → ${nowExtras || 'none'}`);
           Object.assign(existing, data);
           HC.setVehicles(existing, HC_CARS.read(f));
           HC.log(existing, `Edited by manager${changes.length ? `: ${changes.join(', ')}` : ''}`);
@@ -868,6 +920,49 @@
       closeModal();
       try { commit(x.status === 'maintenance' && upcoming.length ? `Saved. ${upcoming.length} upcoming booking(s) on this site need moving.` : 'Site saved'); }
       catch (ex) { toast('Could not save: the photo may be too large for browser storage.'); }
+    });
+  }
+
+  // ---------- extras ----------
+  function extraForm(x) {
+    const isEdit = !!x;
+    x = x || { id: HC.uid('x'), name: '', description: '', unit: 'night', price: 0, stock: 1, status: 'active' };
+    const upcoming = db.bookings.filter((b) => ['pending', 'confirmed', 'checked_in'].includes(b.status) && b.depart > HC.today() && b.extras.some((l) => l.extraId === x.id)).length;
+    const m = modal(`
+      <h2>${isEdit ? `Edit ${esc(x.name)}` : 'Add an extra'}</h2>
+      <form id="xf">
+        <div class="field"><label for="xName">Name</label><input id="xName" name="name" required value="${esc(x.name)}" placeholder="e.g. Wood-fired hot tub"></div>
+        <div class="field"><label for="xDesc">Description for guests</label><input id="xDesc" name="description" value="${esc(x.description)}" placeholder="What's included"></div>
+        <div class="row">
+          <div class="field"><label for="xPrice">Price (${esc(cur())})</label><input id="xPrice" name="price" type="number" inputmode="numeric" min="0" step="1" required value="${isEdit ? x.price : ''}"></div>
+          <div class="field" style="flex:2 1 240px"><label for="xUnit">Charged</label><select id="xUnit" name="unit">${Object.entries(HC.EXTRA_UNITS).map(([k, u]) => `<option value="${k}" ${x.unit === k ? 'selected' : ''}>${u.label}</option>`).join('')}</select></div>
+        </div>
+        <div class="row">
+          <div class="field"><label for="xStock">How many you have</label><input id="xStock" name="stock" type="number" inputmode="numeric" min="0" step="1" value="${x.stock ?? ''}"><div class="hint">Leave blank if you never run out, such as firewood.</div></div>
+          <div class="field"><label for="xStatus">Status</label><select id="xStatus" name="status"><option value="active">On offer to guests</option><option value="hidden" ${x.status === 'hidden' ? 'selected' : ''}>Hidden</option></select></div>
+        </div>
+        ${upcoming ? `<p class="muted small">${plural(upcoming, 'current or upcoming booking')} ${upcoming === 1 ? 'includes' : 'include'} this. They keep the price they were booked at.</p>` : ''}
+        <div class="actions"><button class="btn" type="submit">Save</button>
+          ${isEdit ? '<button class="btn danger" type="button" id="xDel">Delete</button>' : ''}</div>
+      </form>`);
+    m.querySelector('#xName').focus();
+    m.querySelector('#xf').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const f = e.target;
+      const name = f.name.value.trim();
+      if (!name) { f.name.focus(); return; }
+      Object.assign(x, {
+        name, description: f.description.value.trim(), unit: f.unit.value, status: f.status.value,
+        price: Math.max(0, Math.round(+f.price.value || 0)),
+        stock: f.stock.value.trim() === '' ? null : Math.max(0, Math.round(+f.stock.value || 0)),
+      });
+      if (!isEdit) db.extras.push(x);
+      closeModal(); commit('Extra saved');
+    });
+    m.querySelector('#xDel')?.addEventListener('click', (e) => {
+      if (!e.target.dataset.armed) { e.target.dataset.armed = '1'; e.target.textContent = upcoming ? 'Click again to delete. Bookings keep it' : 'Click again to delete'; return; }
+      db.extras = db.extras.filter((y) => y !== x);
+      closeModal(); commit('Extra deleted');
     });
   }
 
