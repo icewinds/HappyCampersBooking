@@ -5,7 +5,7 @@ A two-sided proof of concept for campsites, cabins and lodges. It handles **book
 | Demo | Who it's for | What it shows |
 |---|---|---|
 | `guest.html` | Visitors | Search by dates and party size; filter by stay type and amenities; pick from a list or an interactive site map; register the lead guest, party and vehicle with inline validation; get a reference and calendar file; look up, check in online or cancel. |
-| `manager.html` | Campsite staff | Quick find (press `/`) for bookings, guests and number plates; today board with fast check-in; tape-chart calendar with drag to move and undo; bookings list; visitor register with CSV export and erasure; sites and closures; Plan & billing; settings. |
+| `manager.html` | Campsite staff | Quick find (press `/`) for bookings, guests and number plates; today board with fast check-in, one car at a time for groups; tape-chart calendar with drag to move and undo; bookings list; visitor register with CSV export and erasure; sites and closures; Plan & billing; settings. |
 
 ## How it works
 

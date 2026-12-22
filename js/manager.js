@@ -12,10 +12,21 @@
   window.addEventListener('storage', (e) => { if (e.key === HC.KEY) { db = HC.load(); route(); } });
 
   const cur = () => db.settings.currency ?? 'R';
+  // One line per car in a booking, each with its own check-in button.
+  const carRows = (b) => b.vehicles.map((v) => `
+    <div class="car-line ${v.arrivedAt ? 'in' : ''}">
+      <span><strong>${esc(HC.carName(v))}</strong>${v.driver && v.reg ? ` <span class="muted">${esc(v.driver)}</span>` : ''}</span>
+      ${v.arrivedAt ? `<span class="small car-in">Arrived ${HC.fmt(new Date(v.arrivedAt)) === b.arrive ? '' : `${HC.pretty(HC.fmt(new Date(v.arrivedAt)))} `}${clock(v.arrivedAt)}</span>` : `<span class="muted small">${b.status === 'checked_out' ? 'Never checked in' : 'Not here yet'}</span>`}
+      ${!['confirmed', 'checked_in'].includes(b.status) ? '' : v.arrivedAt
+        ? `<button class="btn small secondary" data-caract="undo" data-b="${b.id}" data-car="${esc(v.id)}" aria-label="Undo check-in for ${esc(HC.carName(v))}">Undo</button>`
+        : `<button class="btn small" data-caract="in" data-b="${b.id}" data-car="${esc(v.id)}" aria-label="Check in ${esc(HC.carName(v))}">Check in car</button>`}
+    </div>`).join('');
   const badge = (st) => `<span class="badge ${st}">${HC.STATUS[st]}</span>`;
   const g = (b) => HC.guest(db, b.guestId);
   const s = (b) => HC.site(db, b.siteId);
   const people = (b) => b.adults + b.children;
+  const carsLeft = (b) => (b.status === 'checked_in' ? b.vehicles.length - HC.carsIn(b) : 0);
+  const clock = (iso) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
 
   function toast(msg, undo) {
@@ -77,18 +88,22 @@
       const next14 = Array.from({ length: 14 }, (_, i) => HC.addDays(t, i));
       const dates = (b) => `${HC.pretty(b.arrive, { weekday: 'short', day: 'numeric', month: 'short' })} to ${HC.pretty(b.depart, { weekday: 'short', day: 'numeric', month: 'short' })}`;
       const ready = (b) => b.onlineCheckIn && g(b)?.idNumber;
-      const row = (b, btn, { showDates = false } = {}) => `
+      const row = (b, btn, { showDates = false, cars = false } = {}) => `
         <div class="list-item">
           <div><strong>${esc(HC.guestName(g(b)))}</strong> · ${esc(s(b).name)}${ready(b) && b.status === 'confirmed' ? ' <span class="badge checked_in">Ready</span>' : ''}<br>
             <span class="muted small">${showDates ? `${dates(b)} · ` : ''}${plural(people(b), 'guest')} · ${plural(HC.nights(b.arrive, b.depart), 'night')}${b.eta ? ` · ETA ${esc(b.eta)}` : ''}${b.requests ? ' · has a request' : ''}</span></div>
           <div class="actions">${btn}<button class="btn small secondary" data-open="${b.id}">View</button></div>
+          ${cars && b.vehicles.length > 1 ? `<div class="car-lines">${carRows(b)}</div>` : ''}
         </div>`;
       const dayName = dashOffset === 0 ? 'Today' : dashOffset === 1 ? 'Tomorrow' : dashOffset === -1 ? 'Yesterday' : HC.pretty(day, { weekday: 'long' });
       const arrivalBtn = (b) => {
-        if (b.status === 'checked_in') return badge('checked_in');
+        if (b.status === 'checked_in') return carsLeft(b) ? `<span class="badge pending">${HC.carsIn(b)} of ${b.vehicles.length} cars in</span>` : badge('checked_in');
         if (!isToday) return b.status === 'pending' ? badge('pending') : '';
+        if (b.vehicles.length > 1) return `<button class="btn small secondary" data-checkin="${b.id}">Check in all</button>`;
         return ready(b) ? `<button class="btn small" data-checkin="${b.id}">Confirm arrival</button>` : `<button class="btn small" data-checkin="${b.id}">Check in</button>`;
       };
+      const carsDue = arrivals.reduce((n, b) => n + b.vehicles.length, 0);
+      const carsHere = arrivals.reduce((n, b) => n + HC.carsIn(b), 0);
       const inHouse = onSite.slice().sort((a, b) => s(a).name.localeCompare(s(b).name));
       const week = Array.from({ length: 7 }, (_, i) => HC.addDays(t, i + 1)).map((d) => [d, live.filter((b) => b.arrive === d).length]);
       app.innerHTML = `
@@ -109,11 +124,11 @@
         </div>
         ${overdue.length ? `<div class="alert error">${overdue.length} confirmed booking(s) should have arrived already. Check them in or mark as no-show: ${overdue.map((b) => `<a href="#" data-open="${b.id}">${esc(b.ref)}</a>`).join(', ')}</div>` : ''}
         <div class="grid grid-2" style="margin-top:var(--s4)">
-          <div class="card"><div class="panel-head"><h2 class="h3">Arrivals</h2><span class="n">${arrivals.length}</span></div>${arrivals.map((b) => row(b, arrivalBtn(b))).join('') || `<div class="empty">No arrivals ${dayName.toLowerCase()}. Walk-ins can be added with New booking.</div>`}</div>
+          <div class="card"><div class="panel-head"><h2 class="h3">Arrivals</h2><span class="n">${isToday && carsDue ? `<span class="small">${carsHere} of ${plural(carsDue, 'car')} in</span> · ` : ''}${arrivals.length}</span></div>${arrivals.map((b) => row(b, arrivalBtn(b), { cars: isToday })).join('') || `<div class="empty">No arrivals ${dayName.toLowerCase()}. Walk-ins can be added with New booking.</div>`}</div>
           <div class="card"><div class="panel-head"><h2 class="h3">Departures</h2><span class="n">${departures.length}</span></div>${departures.map((b) => row(b, isToday ? `<button class="btn small" data-act="checked_out" data-id="${b.id}">Check out</button>` : '')).join('') || `<div class="empty">Nobody is due to leave ${dayName.toLowerCase()}.</div>`}</div>
           <div class="card"><div class="panel-head"><h2 class="h3">Waiting for approval</h2><span class="n">${pending.length}</span></div>${pending.slice(0, 5).map((b) => row(b, `<button class="btn small" data-act="confirmed" data-id="${b.id}">Approve</button><button class="btn small danger" data-act="cancelled" data-id="${b.id}">Decline</button>`, { showDates: true })).join('') || '<div class="empty">Nothing to approve. Online bookings confirm automatically unless approval is switched on in Settings.</div>'}${pending.length > 5 ? `<p class="small"><a href="#bookings" id="allPending">See all ${pending.length} pending</a></p>` : ''}</div>
           <div class="card"><div class="panel-head"><h2 class="h3">On site now</h2><span class="n">${inHouse.length}</span></div>
-            ${inHouse.map((b) => `<div class="list-item compact"><span><strong>${esc(s(b).name)}</strong> · ${esc(HC.guestName(g(b)))}</span><span class="muted small nowrap">leaves ${b.depart === HC.today() ? 'today' : HC.pretty(b.depart, { weekday: 'short' }) + ' ' + HC.parse(b.depart).getDate()}</span></div>`).join('') || '<div class="empty">Nobody is checked in.</div>'}
+            ${inHouse.map((b) => `<div class="list-item compact"><span><strong>${esc(s(b).name)}</strong> · ${esc(HC.guestName(g(b)))}</span>${carsLeft(b) ? `<button class="btn small secondary nowrap" data-open="${b.id}">${plural(carsLeft(b), 'car')} to come</button>` : ''}<span class="muted small nowrap">leaves ${b.depart === HC.today() ? 'today' : HC.pretty(b.depart, { weekday: 'short' }) + ' ' + HC.parse(b.depart).getDate()}</span></div>`).join('') || '<div class="empty">Nobody is checked in.</div>'}
           </div>
           <div class="card"><h2 class="h3">Booked, next 14 nights</h2>
             <div class="bars">${next14.map((d) => `<div class="bar" style="height:${Math.max(2, occ(d))}%" title="${HC.pretty(d)}: ${occ(d)}%"><b>${occ(d)}</b></div>`).join('')}</div>
@@ -215,7 +230,7 @@
         if (!['all', 'active'].includes(filters.status) && b.status !== filters.status) return false;
         if (rFrom && !(b.arrive >= rFrom && b.arrive < rTo)) return false;
         if (!q) return true;
-        const hay = `${b.ref} ${HC.guestName(g(b))} ${g(b)?.email} ${s(b)?.name} ${b.vehicleReg}`.toLowerCase();
+        const hay = `${b.ref} ${HC.guestName(g(b))} ${g(b)?.email} ${s(b)?.name} ${b.vehicleReg} ${b.vehicles.map((v) => v.driver).join(' ')}`.toLowerCase();
         return hay.includes(q);
       }).sort((a, b) => { const x = sortFn(a), y = sortFn(b); return (x > y ? 1 : x < y ? -1 : 0) * filters.dir; });
       app.innerHTML = `
@@ -239,7 +254,7 @@
               <tr class="clickable" data-open="${b.id}">
                 <td><strong>${esc(b.ref)}</strong></td><td>${esc(HC.guestName(g(b)))}</td><td>${esc(s(b)?.name)}</td>
                 <td>${HC.pretty(b.arrive)}</td><td>${HC.nights(b.arrive, b.depart)}</td><td>${people(b)}</td>
-                <td>${esc(b.source)}</td><td>${badge(b.status)}</td>
+                <td>${esc(b.source)}</td><td>${badge(b.status)}${carsLeft(b) ? ` <span class="badge pending">${HC.carsIn(b)} of ${b.vehicles.length} cars in</span>` : ''}</td>
               </tr>`).join('') || '<tr><td colspan="8" class="empty">No bookings match. Try another date range or status.</td></tr>'}</tbody>
           </table>
         </div>`;
@@ -256,9 +271,9 @@
       document.getElementById('newB').onclick = () => bookingForm();
       document.getElementById('csvB').onclick = () => {
         HC.download(`bookings-${HC.today()}.csv`, HC.toCSV([
-          ['Ref', 'Status', 'Site', 'Arrive', 'Depart', 'Nights', 'Adults', 'Children', 'Pets', 'Guest', 'Email', 'Phone', 'Vehicle', 'Source', 'Requests'],
+          ['Ref', 'Status', 'Site', 'Arrive', 'Depart', 'Nights', 'Adults', 'Children', 'Pets', 'Guest', 'Email', 'Phone', 'Vehicle', 'Cars', 'Cars arrived', 'Source', 'Requests'],
           ...list.map((b) => [b.ref, HC.STATUS[b.status], s(b)?.name, b.arrive, b.depart, HC.nights(b.arrive, b.depart), b.adults, b.children, b.pets,
-            HC.guestName(g(b)), g(b)?.email, g(b)?.phone, b.vehicleReg, b.source, b.requests]),
+            HC.guestName(g(b)), g(b)?.email, g(b)?.phone, b.vehicleReg, b.vehicles.length, HC.carsIn(b), b.source, b.requests]),
         ]));
       };
       bindCommon();
@@ -476,9 +491,10 @@
   }
 
   // ---------- fast check-in ----------
-  function quickCheckIn(b) {
+  // `carIds` are the cars at the gate; left out, it means every car in the group.
+  function quickCheckIn(b, carIds = b.vehicles.map((v) => v.id)) {
     const guest = g(b);
-    if (b.onlineCheckIn && guest?.idNumber) { act(b, 'checked_in'); return; }
+    if (b.onlineCheckIn && guest?.idNumber) { arrive(b, carIds); return; }
     const m = modal(`
       <h2>Check in ${esc(HC.guestName(guest))}</h2>
       <p class="muted">${esc(s(b).name)} · ${people(b)} guests · leaves ${HC.pretty(b.depart)}</p>
@@ -487,19 +503,45 @@
           <div class="field"><label for="qIdType">ID seen</label><select id="qIdType" name="idType">${['Passport', 'Driving licence', 'National ID'].map((t) => `<option ${guest?.idType === t ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
           <div class="field"><label for="qIdNumber">ID number</label><input id="qIdNumber" name="idNumber" value="${esc(guest?.idNumber || '')}" autofocus></div>
         </div>
-        <div class="field"><label for="qPlate">Number plate</label><input id="qPlate" name="vehicleReg" value="${esc(b.vehicleReg || '')}"></div>
+        <div class="field"><label>Cars</label>${HC_CARS.markup(b.vehicles.map((v) => ({ ...v, here: carIds.includes(v.id) })), { here: true })}</div>
         ${b.requests ? `<div class="alert info">Request: ${esc(b.requests)}</div>` : ''}
         <div class="actions"><button class="btn" type="submit">Check in</button><button class="btn secondary" type="button" id="qciSkip">Check in without ID</button></div>
       </form>`);
+    HC_CARS.bind(m);
     m.querySelector('#qIdNumber').focus();
     const finish = (withId) => {
       const f = m.querySelector('#qci');
       if (withId && guest) Object.assign(guest, { idType: f.idType.value, idNumber: f.idNumber.value.trim() || guest.idNumber });
-      b.vehicleReg = f.vehicleReg.value.trim();
-      closeModal(); act(b, 'checked_in');
+      const cars = HC_CARS.read(f).map((v) => ({ ...v, id: v.id || HC.uid('v') }));
+      HC.setVehicles(b, cars);
+      closeModal(); arrive(b, cars.filter((v) => v.here).map((v) => v.id));
     };
     m.querySelector('#qci').addEventListener('submit', (e) => { e.preventDefault(); finish(true); });
     m.querySelector('#qciSkip').addEventListener('click', () => finish(false));
+  }
+
+  /** Mark cars as arrived, with an undo for a mis-tap. */
+  function arrive(b, carIds) {
+    const wasConfirmed = b.status === 'confirmed';
+    const cars = HC.checkInCars(db, b, carIds);
+    commit();
+    if (!cars.length) { toast(`${b.ref}: ${HC.STATUS.checked_in}`); return; }
+    const left = carsLeft(b);
+    toast(`${cars.length === 1 ? HC.carName(cars[0]) : plural(cars.length, 'car')} checked in${left ? `, ${left} to come` : b.vehicles.length > 1 ? ', everyone is here' : ''}`, () => {
+      const now = db.bookings.find((x) => x.id === b.id);
+      if (now.status !== 'checked_in') { toast(`Can't undo: the booking is now ${HC.STATUS[now.status].toLowerCase()}.`); return; }
+      HC.undoCarCheckIn(db, now, cars.map((v) => v.id));
+      if (document.getElementById('modal')?.dataset.booking === b.id) bookingModal(now);
+      commit(wasConfirmed ? 'Check-in undone' : 'Car check-in undone');
+    });
+  }
+  function bindCars(root, after = () => {}) {
+    root.querySelectorAll('[data-caract]').forEach((el) => el.addEventListener('click', () => {
+      const b = db.bookings.find((x) => x.id === el.dataset.b);
+      if (el.dataset.caract === 'undo') { HC.undoCarCheckIn(db, b, [el.dataset.car]); commit('Car check-in undone'); after(b); return; }
+      if (b.status === 'confirmed') quickCheckIn(b, [el.dataset.car]); else arrive(b, [el.dataset.car]);
+      if (b.status === 'checked_in') after(b);
+    }));
   }
 
   // ---------- quick find ----------
@@ -514,7 +556,7 @@
       const qn = q.replace(/\s+/g, '');
       const bookings = db.bookings.filter((b) => {
         const gg = g(b);
-        return norm(b.ref).includes(qn) || HC.guestName(gg).toLowerCase().includes(q) || norm(b.vehicleReg).includes(qn) || (gg?.email || '').includes(q) || norm(gg?.phone).includes(qn);
+        return norm(b.ref).includes(qn) || HC.guestName(gg).toLowerCase().includes(q) || b.vehicles.some((v) => norm(v.reg).includes(qn) || v.driver.toLowerCase().includes(q)) || (gg?.email || '').includes(q) || norm(gg?.phone).includes(qn);
       }).sort((a, b) => Math.abs(HC.nights(HC.today(), a.arrive)) - Math.abs(HC.nights(HC.today(), b.arrive))).slice(0, 6);
       const guests = db.guests.filter((x) => HC.guestName(x).toLowerCase().includes(q) || (x.email || '').includes(q) || norm(x.vehicleReg).includes(qn)).slice(0, 4);
       items = [...bookings.map((b) => ({ kind: 'b', b })), ...guests.map((x) => ({ kind: 'g', x }))];
@@ -554,6 +596,7 @@
       e.preventDefault(); e.stopPropagation();
       bookingModal(db.bookings.find((b) => b.id === el.dataset.open));
     }));
+    bindCars(app);
     app.querySelectorAll('[data-checkin]').forEach((el) => el.addEventListener('click', () => quickCheckIn(db.bookings.find((x) => x.id === el.dataset.checkin))));
     app.querySelectorAll('[data-act]').forEach((el) => el.addEventListener('click', () => {
       const b = db.bookings.find((x) => x.id === el.dataset.id);
@@ -566,7 +609,6 @@
       toast('That site is no longer free for those dates. Move the booking first.'); return;
     }
     HC.setStatus(db, b, status, 'by manager');
-    if (status === 'checked_in') b.checkedInAt = new Date().toISOString();
     if (status === 'checked_out') b.checkedOutAt = new Date().toISOString();
     commit(`${b.ref}: ${HC.STATUS[status]}`);
   }
@@ -588,7 +630,7 @@
         <dt>Site</dt><dd>${esc(site.name)} (${esc(HC.SITE_TYPES[site.type])}, sleeps ${site.capacity})</dd>
         <dt>Stay</dt><dd>${HC.pretty(b.arrive)} → ${HC.pretty(b.depart)} · ${plural(HC.nights(b.arrive, b.depart), 'night')}</dd>
         <dt>Party</dt><dd>${b.adults} adults, ${b.children} children${b.pets ? `, ${b.pets} pet(s)` : ''}${b.party.length ? `<br><span class="muted small">${b.party.map((p) => `${esc(p.name)}${p.age ? ` (${esc(p.age)})` : ''}`).join(', ')}</span>` : ''}</dd>
-        <dt>Vehicle</dt><dd>${esc(b.vehicleReg || 'None')}</dd>
+        <dt>Cars</dt><dd>${b.vehicles.length ? `${HC.carsIn(b)} of ${b.vehicles.length} arrived<div class="car-lines">${carRows(b)}</div>` : 'None'}</dd>
         <dt>ETA</dt><dd>${esc(b.eta || 'Not given')}${b.onlineCheckIn ? ' · ✅ checked in online' : ''}</dd>
         <dt>Requests</dt><dd>${esc(b.requests || 'None')}</dd>
         <dt>Source</dt><dd>${esc(b.source)} · booked ${new Date(b.createdAt).toLocaleDateString()}</dd>
@@ -600,11 +642,13 @@
         <button class="btn small secondary" id="saveNotes" style="margin-top:.4rem">Save notes</button></div>
       <h3>History</h3>
       <ul class="history">${b.history.map((h) => `<li>${new Date(h.at).toLocaleString()} · ${esc(h.what)}</li>`).join('')}</ul>`);
+    document.getElementById('modal').dataset.booking = b.id;
+    bindCars(m, bookingModal);
     m.querySelectorAll('[data-to]').forEach((btn) => btn.addEventListener('click', () => {
       if (btn.dataset.to === 'confirmed' && b.status !== 'pending' && !HC.isAvailable(db, b.siteId, b.arrive, b.depart, b.id)) {
         toast('That site has been rebooked for those dates. Edit the booking to move it.'); return;
       }
-      if (btn.dataset.to === 'checked_in') { quickCheckIn(b); return; }
+      if (btn.dataset.to === 'checked_in') { quickCheckIn(b); if (b.status === 'checked_in') bookingModal(b); return; }
       act(b, btn.dataset.to); bookingModal(b);
     }));
     m.querySelector('#edit')?.addEventListener('click', () => bookingForm(b));
@@ -646,13 +690,14 @@
         </fieldset>
         <div class="row">
           <div class="field"><label>Source</label><select name="source"><option value="phone">Phone</option><option value="walk-in">Walk-in</option><option value="email">Email</option><option value="online">Online</option></select></div>
-          <div class="field"><label>Vehicle registration</label><input name="vehicleReg"></div>
         </div>`}
+        <div class="field"><label>Cars in the group</label>${HC_CARS.markup(d.vehicles || [])}</div>
         <div class="field"><label>Requests</label><input name="requests" value="${esc(d.requests || '')}"></div>
         <div id="bfErr"></div>
         <div class="actions"><button class="btn" type="submit">${isEdit ? 'Save changes' : 'Create booking'}</button></div>
       </form>`);
     const f = m.querySelector('#bf');
+    HC_CARS.bind(f);
     const fillSites = () => {
       const want = f.siteId.value || d.siteId;
       const n = (+f.adults.value || 0) + (+f.children.value || 0);
@@ -688,19 +733,21 @@
           if (data.siteId !== existing.siteId) changes.push(`site ${existing.siteId} → ${data.siteId}`);
           if (data.arrive !== existing.arrive || data.depart !== existing.depart) changes.push(`dates ${existing.arrive}–${existing.depart} → ${data.arrive}–${data.depart}`);
           Object.assign(existing, data);
+          HC.setVehicles(existing, HC_CARS.read(f));
           HC.log(existing, `Edited by manager${changes.length ? `: ${changes.join(', ')}` : ''}`);
           commit('Booking updated'); bookingModal(existing);
         } else {
           let guestId = f.guestId.value;
+          const cars = HC_CARS.read(f);
           if (!guestId) {
             if (!f.firstName.value.trim() || !f.lastName.value.trim()) return err('Enter the guest name or pick an existing visitor.');
             const email = f.email.value.trim() || `${HC.uid('walkin')}@no-email.invalid`;
             guestId = HC.upsertGuest(db, {
               firstName: f.firstName.value.trim(), lastName: f.lastName.value.trim(), email,
-              phone: f.phone.value.trim(), country: f.country.value.trim(), vehicleReg: f.vehicleReg.value.trim(),
+              phone: f.phone.value.trim(), country: f.country.value.trim(), vehicleReg: cars[0]?.reg || '',
             }).id;
           }
-          const b = HC.createBooking(db, { ...data, guestId, source: f.source.value, vehicleReg: f.vehicleReg.value.trim() || HC.guest(db, guestId).vehicleReg || '' }, { by: 'manager' });
+          const b = HC.createBooking(db, { ...data, guestId, source: f.source.value, vehicles: cars.length ? cars : [{ reg: HC.guest(db, guestId).vehicleReg }] }, { by: 'manager' });
           commit(`Booked ${b.ref}`); bookingModal(b);
         }
       } catch (ex) { err(ex.message); }
