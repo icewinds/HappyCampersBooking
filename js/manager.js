@@ -977,5 +977,6 @@
   }
   document.getElementById('newBookingTop').addEventListener('click', () => bookingForm());
   window.addEventListener('hashchange', () => { closeModal(); route(); window.scrollTo(0, 0); });
+  HC_USAGE.page('manager');
   route();
 })();

@@ -180,7 +180,7 @@ const HC = (() => {
           onlineCheckIn: status === 'checked_in' || (status === 'confirmed' && r() > 0.5),
           notes: '',
           extras: [],
-          createdAt: addDays(t, day - 10 - Math.floor(r() * 30)) + 'T10:00:00',
+          createdAt: addDays(t, Math.min(day - 10 - Math.floor(r() * 30), -1 - (bookings.length % 14))) + 'T10:00:00',
           history: [{ at: new Date().toISOString(), what: 'Created (demo seed)' }],
         });
         day += len;
@@ -272,6 +272,9 @@ const HC = (() => {
     });
     if (!db.extras) db.extras = sampleExtras();
     db.bookings.forEach((b) => { if (!b.extras) b.extras = []; });
+    // Older sample data had some bookings made in the future
+    const now = fmt(new Date()) + 'T23:59:59';
+    db.bookings.forEach((b, i) => { if (b.createdAt > now) b.createdAt = addDays(today(), -1 - (i % 14)) + 'T10:00:00'; });
     if (!db.accounts) db.accounts = [];
     return db;
   }
@@ -507,7 +510,7 @@ const HC = (() => {
 
   return {
     KEY, SITE_TYPES, STATUS, HOLDING, EXTRA_UNITS,
-    fmt, parse, today, addDays, nights, pretty, esc, uid,
+    fmt, parse, today, addDays, nights, pretty, esc, uid, rng,
     load, save, reset,
     site, guest, guestName, conflicts, isAvailable, availableSites, validateStay, nextFree, SITE_DESCRIPTIONS,
     carName, carsIn, setVehicles, checkInCars, undoCarCheckIn,

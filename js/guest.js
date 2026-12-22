@@ -373,6 +373,7 @@
 
   // ---------- registration (short: who and how to reach you) ----------
   function renderRegister() {
+    HC_USAGE.step('start');
     db = HC.load();
     const s = HC.site(db, state.siteId);
     const n = nightsSel();
@@ -494,6 +495,7 @@
         adults: state.adults, children: state.children, pets: +val('pets') || 0,
         vehicleReg: g.vehicleReg || '', extras: state.extras, accountId: me()?.id || null,
       });
+      HC_USAGE.step('done');
       state.extras = [];
       draft = null;
       renderConfirm(b);
@@ -1011,6 +1013,8 @@
 
   function route() {
     const h = location.hash;
+    HC_USAGE.page({ '#manage': 'manage', '#account': 'account', '#register': 'account' }[h] || 'book');
+    HC_USAGE.step('guest');
     if (h === '#account' || h === '#register') {
       db = HC.load();
       if (me()) return renderAccount();
