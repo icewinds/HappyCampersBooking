@@ -539,14 +539,15 @@
       <p class="muted">${esc(s(b).name)} · ${people(b)} guests · leaves ${HC.pretty(b.depart)}</p>
       <form id="qci">
         <div class="row">
-          <div class="field"><label for="qIdType">ID seen</label><select id="qIdType" name="idType">${['Passport', 'Driving licence', 'National ID'].map((t) => `<option ${guest?.idType === t ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
-          <div class="field"><label for="qIdNumber">ID number</label><input id="qIdNumber" name="idNumber" value="${esc(guest?.idNumber || '')}" autofocus></div>
+          <div class="field"><label for="qIdType">ID seen</label><select id="qIdType" name="idType">${HC.ID_TYPES.map((t) => `<option ${guest?.idType === t ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+          <div class="field"><label for="qIdNumber">${HC.idNumberLabel(guest?.idType || HC.ID_TYPES[0])}</label><input id="qIdNumber" name="idNumber" value="${esc(guest?.idNumber || '')}" autofocus></div>
         </div>
         <div class="field"><label>Cars</label>${HC_CARS.markup(b.vehicles.map((v) => ({ ...v, here: carIds.includes(v.id) })), { here: true })}</div>
         ${b.requests ? `<div class="alert info">Request: ${esc(b.requests)}</div>` : ''}
         <div class="actions"><button class="btn" type="submit">Check in</button><button class="btn secondary" type="button" id="qciSkip">Check in without ID</button></div>
       </form>`);
     HC_CARS.bind(m);
+    HC.bindIdLabel(m.querySelector('#qIdType'), m.querySelector('#qIdNumber'));
     m.querySelector('#qIdNumber').focus();
     const finish = (withId) => {
       const f = m.querySelector('#qci');

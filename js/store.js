@@ -21,6 +21,14 @@ const HC = (() => {
     parse(s).toLocaleDateString(undefined, opts);
 
   // ---------- misc helpers ----------
+  // ID types a guest can check in with, and the label for the number field that goes with each.
+  const ID_NUMBER_LABELS = { Passport: 'Passport number', 'Driving licence': 'Driving licence number', 'National ID': 'National ID number' };
+  const ID_TYPES = Object.keys(ID_NUMBER_LABELS);
+  const idNumberLabel = (type) => ID_NUMBER_LABELS[type] || 'ID number';
+  /** Keep the number field's label in step with the chosen ID type. */
+  const bindIdLabel = (select, input) => select.addEventListener('change', () => {
+    input.labels[0].textContent = idNumberLabel(select.value);
+  });
   const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) =>
     ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const uid = (p) => `${p}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
@@ -134,7 +142,7 @@ const HC = (() => {
         phone: `+27 8${Math.floor(r() * 4) + 1} ${String(1000000 + Math.floor(r() * 8999999)).slice(0, 3)} ${String(1000 + Math.floor(r() * 8999))}`,
         address: `${10 + Math.floor(r() * 180)} ${pick(['High St', 'Mill Lane', 'Park Rd', 'Church St', 'Station Rd'])}`,
         country: pick(countries),
-        idType: pick(['Passport', 'Driving licence', 'National ID']),
+        idType: pick(ID_TYPES),
         idNumber: Math.random().toString(36).slice(2, 10).toUpperCase(),
         vehicleReg: r() > 0.25 ? `${pick(['AB', 'KX', 'LM', 'YT', 'GP'])}${10 + Math.floor(r() * 89)} ${pick(['XYZ', 'HCP', 'RVN', 'TNT'])}` : '',
         marketingConsent: r() > 0.5,
@@ -510,7 +518,7 @@ const HC = (() => {
 
   return {
     KEY, SITE_TYPES, STATUS, HOLDING, EXTRA_UNITS,
-    fmt, parse, today, addDays, nights, pretty, esc, uid, rng,
+    fmt, parse, today, addDays, nights, pretty, esc, uid, rng, ID_TYPES, idNumberLabel, bindIdLabel,
     load, save, reset,
     site, guest, guestName, conflicts, isAvailable, availableSites, validateStay, nextFree, SITE_DESCRIPTIONS,
     carName, carsIn, setVehicles, checkInCars, undoCarCheckIn,
