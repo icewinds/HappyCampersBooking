@@ -407,6 +407,8 @@ footer.foot { text-align: center; color: var(--muted); font-size: .88rem; paddin
 .car-line { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: var(--s3); padding: var(--s2) 0; line-height: 1.35; }
 .car-line > .btn { grid-column: 2; grid-row: 1 / span 2; }
 .list-item .actions { align-items: center; }
+.list-item.compact:has(.btn) { flex-wrap: wrap; }
+.list-item.compact:has(.btn) > :first-child { flex-basis: 100%; }
 .car-line .btn { min-width: 112px; }
 .car-in { color: var(--pine-700); font-weight: 700; }
 .car-edit { display: flex; gap: var(--s2); align-items: center; flex-wrap: wrap; margin-bottom: var(--s2); }
