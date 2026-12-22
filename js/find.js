@@ -123,5 +123,6 @@
       ${outside.length && q ? `<h3 class="sub">Also matching, outside your drive time</h3><div class="grid grid-3">${outside.map(card).join('')}</div>` : ''}`;
   }
 
+  if (HC.currentAccount(HC.load())) document.getElementById('accountLink').textContent = 'My account';
   render();
 })();

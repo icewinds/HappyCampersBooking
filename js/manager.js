@@ -815,6 +815,7 @@
     const m = modal(`
       <h2>${esc(HC.guestName(x))}</h2>
       ${x.erasedAt ? `<div class="alert info">Personal data erased ${new Date(x.erasedAt).toLocaleDateString()}. Stay counts are kept for reporting.</div>` : ''}
+      ${HC.accountByEmail(db, x.email) ? '<p class="muted">Has a guest account and can sign in to see their own bookings.</p>' : ''}
       <form id="gf">
         <div class="grid grid-2">${fields.map(([k, l]) => `<div class="field"><label>${l}</label><input name="${k}" value="${esc(x[k] || '')}"></div>`).join('')}</div>
         <label class="check"><input type="checkbox" name="marketingConsent" ${x.marketingConsent ? 'checked' : ''}> <span>Agreed to marketing</span></label>
