@@ -536,8 +536,8 @@
         </fieldset>
         <fieldset><legend>Online check-in</legend>
           <div class="row">
-            <div class="field"><label for="aIdType">ID type</label><select id="aIdType" name="idType">${['', 'Passport', 'Driving licence', 'National ID'].map((t) => `<option value="${t}" ${g.idType === t ? 'selected' : ''}>${t || 'Choose…'}</option>`).join('')}</select></div>
-            <div class="field"><label for="aIdNumber">ID number</label><input id="aIdNumber" name="idNumber" value="${esc(g.idNumber || '')}"><div class="field-err hidden" id="aIdNumber-err"></div></div>
+            <div class="field"><label for="aIdType">ID type</label><select id="aIdType" name="idType">${['', ...HC.ID_TYPES].map((t) => `<option value="${t}" ${g.idType === t ? 'selected' : ''}>${t || 'Choose…'}</option>`).join('')}</select></div>
+            <div class="field"><label for="aIdNumber">${HC.idNumberLabel(g.idType)}</label><input id="aIdNumber" name="idNumber" value="${esc(g.idNumber || '')}"><div class="field-err hidden" id="aIdNumber-err"></div></div>
           </div>
         </fieldset>
         <button class="btn cta" type="submit">Save arrival details</button>
@@ -547,6 +547,7 @@
   function bindArrival(b, g, onSaved) {
     const f = document.getElementById('arrival'); if (!f) return;
     HC_CARS.bind(f);
+    HC.bindIdLabel(f.idType, f.idNumber);
     f.addEventListener('submit', (e) => {
       e.preventDefault();
       const others = b.adults + b.children - 1;
