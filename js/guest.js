@@ -494,10 +494,10 @@
             </div>`).join('')}
         </fieldset>` : ''}
         <fieldset><legend>Arrival</legend>
-          <div class="row">
-            <div class="field"><label for="aPlate">Number plate</label><input id="aPlate" name="vehicleReg" value="${esc(b.vehicleReg || '')}"></div>
-            <div class="field"><label for="aEta">Arriving around</label><input id="aEta" name="eta" type="time" value="${esc(b.eta || db.settings.checkInTime)}"></div>
-          </div>
+          <div class="field"><label>Cars in your group</label>
+            <div class="hint" style="margin:0 0 var(--s2)">Add every car, even if you're not travelling together. Each one is checked in when it arrives.</div>
+            ${HC_CARS.markup(b.vehicles)}</div>
+          <div class="field" style="max-width:220px"><label for="aEta">Arriving around</label><input id="aEta" name="eta" type="time" value="${esc(b.eta || db.settings.checkInTime)}"></div>
           <div class="field"><label for="aReq">Anything we should know?</label><textarea id="aReq" name="requests" placeholder="Accessibility needs, late arrival, a birthday…">${esc(b.requests || '')}</textarea></div>
         </fieldset>
         <fieldset><legend>Online check-in</legend>
@@ -512,18 +512,20 @@
   }
   function bindArrival(b, g, onSaved) {
     const f = document.getElementById('arrival'); if (!f) return;
+    HC_CARS.bind(f);
     f.addEventListener('submit', (e) => {
       e.preventDefault();
       const others = b.adults + b.children - 1;
       if (f.idType.value && !f.idNumber.value.trim()) { setErr(f.idNumber, 'Enter the number on your ID, or leave the ID type blank.'); f.idNumber.focus(); return; }
       b.party = Array.from({ length: Math.max(0, others) }, (_, i) => ({ name: (f[`partyName${i}`]?.value || '').trim(), age: (f[`partyAge${i}`]?.value || '').trim() })).filter((p) => p.name);
-      Object.assign(b, { vehicleReg: f.vehicleReg.value.trim(), eta: f.eta.value, requests: f.requests.value.trim() });
+      HC.setVehicles(b, HC_CARS.read(f));
+      Object.assign(b, { eta: f.eta.value, requests: f.requests.value.trim() });
       const hadCheckIn = b.onlineCheckIn;
       if (f.idType.value && f.idNumber.value.trim()) {
         Object.assign(g, { idType: f.idType.value, idNumber: f.idNumber.value.trim() });
         b.onlineCheckIn = true;
       }
-      if (b.vehicleReg) g.vehicleReg = b.vehicleReg;
+      if (b.vehicles[0]?.reg) g.vehicleReg = b.vehicles[0].reg;
       HC.log(b, b.onlineCheckIn && !hadCheckIn ? 'Guest completed online check-in' : 'Guest updated arrival details');
       HC.save(db);
       onSaved(b.onlineCheckIn && !hadCheckIn);
@@ -623,6 +625,7 @@
           <dl class="kv" style="margin-top:var(--s4)">
             <dt>Dates</dt><dd>${HC.pretty(b.arrive)} to ${HC.pretty(b.depart)} · ${plural(n, 'night')}</dd>
             <dt>Party</dt><dd>${plural(b.adults, 'adult')}, ${plural(b.children, 'child', 'children')}${b.pets ? `, ${plural(b.pets, 'pet')}` : ''}</dd>
+            <dt>Cars</dt><dd>${b.vehicles.map((v) => `${esc(HC.carName(v))}${v.arrivedAt ? ' (arrived)' : ''}`).join(', ') || 'None added'}</dd>
             ${b.extras.length ? `<dt>Extras</dt><dd>${b.extras.map((l) => esc(HC_EXTRAS.label(l))).join('<br>')}</dd>` : ''}
             <dt>Cost</dt><dd>${money(HC.bookingTotal(db, b))}${b.extras.length ? ' with extras' : ''}, paid at the site</dd>
             <dt>Online check-in</dt><dd>${b.onlineCheckIn ? 'Done. Drive straight to your site.' : 'Not yet. Add your ID below.'}</dd>

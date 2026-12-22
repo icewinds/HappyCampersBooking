@@ -159,15 +159,19 @@ const HC = (() => {
         else if (arrive < t) status = 'checked_in';
         else if (arrive === t) status = 'confirmed';
         else { const x = r(); status = x < 0.08 ? 'pending' : x < 0.13 ? 'cancelled' : 'confirmed'; }
-        const adults = Math.max(1, Math.min(s.capacity, 1 + Math.floor(r() * 3)));
+        let adults = Math.max(1, Math.min(s.capacity, 1 + Math.floor(r() * 3)));
+        const showGroup = arrive === t && s.capacity >= 3; // always have a group in several cars arriving today
+        if (showGroup) adults = Math.max(3, adults);
         const children = Math.max(0, Math.min(s.capacity - adults, Math.floor(r() * 3)));
+        const vehicles = seedVehicles(g, adults, status, arrive, bookings.length, showGroup);
         bookings.push({
           id: `b${bookings.length + 1}`,
           ref: `HC-${(10000 + bookings.length * 7919).toString(36).toUpperCase().slice(-5)}`,
           siteId: s.id, guestId: g.id, arrive, depart, adults, children,
           pets: r() > 0.8 ? 1 : 0,
           party: [],
-          vehicleReg: g.vehicleReg,
+          vehicles,
+          vehicleReg: regs(vehicles),
           eta: pick(['14:00', '15:30', '17:00', '19:00', '']),
           requests: r() > 0.7 ? pick(['Late arrival, please leave map at gate', 'Celebrating a birthday', 'Need a spot near the toilets', 'Bringing a small dog']) : '',
           source: pick(['online', 'online', 'online', 'phone', 'walk-in']),
@@ -192,7 +196,7 @@ const HC = (() => {
         checkOutTime: '11:00',
         requireApproval: false,
         maxNights: 14,
-        houseRules: 'Quiet hours 22:00 to 07:00. One car per pitch. Dogs on leads. Fires in fire pits only.',
+        houseRules: 'Quiet hours 22:00 to 07:00. Tell us about every car in your group. Dogs on leads. Fires in fire pits only.',
         retentionMonths: 24,
         ...SETTINGS_EXTRA,
       },
@@ -208,6 +212,39 @@ const HC = (() => {
       if (!checkExtras(db, [line], b.arrive, b.depart, b.id)) b.extras = [line];
     });
     return db;
+  }
+
+  // ---------- vehicles ----------
+  // A booking is a group and can come in several cars: b.vehicles = [{ id, reg, driver, arrivedAt }].
+  // b.vehicleReg is kept as the plates joined together, for search and exports.
+  const regs = (list) => list.map((v) => v.reg).filter(Boolean).join(', ');
+  const carName = (v) => v.reg || (v.driver ? `${v.driver}'s car` : 'Car, no plate given');
+  const carsIn = (b) => b.vehicles.filter((v) => v.arrivedAt).length;
+
+  /** Replace a booking's cars. A car that keeps its id keeps its arrival time. */
+  function setVehicles(b, list) {
+    const old = new Map((b.vehicles || []).map((v) => [v.id, v]));
+    b.vehicles = list.filter((v) => v.reg || v.driver).map((v) => ({
+      id: v.id || uid('v'), reg: v.reg || '', driver: v.driver || '', arrivedAt: old.get(v.id)?.arrivedAt || null,
+    }));
+    b.vehicleReg = regs(b.vehicles);
+  }
+
+  // Sample cars. Uses its own random numbers so the rest of the sample data stays as it was.
+  function seedVehicles(g, adults, status, arrive, i, showGroup) {
+    const r = rng(900 + i);
+    const at = (h) => `${arrive}T${h}:${pad(10 + Math.floor(r() * 49))}:00`;
+    const reg = g.vehicleReg || (showGroup ? 'CA 512-208' : '');
+    const list = reg ? [{ reg, driver: guestName(g) }] : [];
+    if (list.length) {
+      ['Sam', 'Lerato', 'Pieter'].slice(0, showGroup ? 2 : Math.min(adults - 1, 1 + Math.floor(r() * 3))).forEach((driver, k) => {
+        list.push({ reg: `CA ${100 + Math.floor(r() * 899)}-${100 + Math.floor(r() * 899)}`, driver: `${driver} ${g.lastName}`, late: k > 0 || r() < 0.4 });
+      });
+    }
+    return list.map((v, k) => ({
+      id: `v${i + 1}_${k + 1}`, reg: v.reg, driver: v.driver,
+      arrivedAt: status === 'checked_out' || (status === 'checked_in' && !v.late) ? at(14 + k) : null,
+    }));
   }
 
   // ---------- persistence ----------
@@ -226,6 +263,11 @@ const HC = (() => {
       if (x.description === undefined) x.description = SITE_DESCRIPTIONS[x.type] || '';
       if (x.photo === undefined) x.photo = '';
       if (x.map === undefined) x.map = null;
+    });
+    db.bookings.forEach((b) => {
+      if (b.vehicles) return;
+      setVehicles(b, [{ reg: b.vehicleReg }]);
+      if (['checked_in', 'checked_out'].includes(b.status)) b.vehicles.forEach((v) => { v.arrivedAt = b.checkedInAt || `${b.arrive}T14:00:00`; });
     });
     if (!db.extras) db.extras = sampleExtras();
     db.bookings.forEach((b) => { if (!b.extras) b.extras = []; });
@@ -341,6 +383,7 @@ const HC = (() => {
       source: by === 'guest' ? 'online' : 'phone',
       ...data,
     };
+    setVehicles(b, b.vehicles || [{ reg: b.vehicleReg }]);
     log(b, by === 'guest' ? 'Booked online by guest' : `Created by manager (${b.source})`);
     db.bookings.push(b);
     save(db);
@@ -351,6 +394,23 @@ const HC = (() => {
     const prev = b.status;
     b.status = status;
     log(b, `${STATUS[prev]} → ${STATUS[status]}${note ? ` (${note})` : ''}`);
+    save(db);
+  }
+
+  /** Check in the given cars. The first car to arrive checks in the booking too. */
+  function checkInCars(db, b, ids) {
+    const cars = b.vehicles.filter((v) => ids.includes(v.id) && !v.arrivedAt);
+    const now = new Date().toISOString();
+    cars.forEach((v) => { v.arrivedAt = now; log(b, `Car arrived: ${carName(v)}`); });
+    if (b.status === 'confirmed') { b.checkedInAt = now; setStatus(db, b, 'checked_in', 'by manager'); }
+    save(db);
+    return cars;
+  }
+
+  /** Reverse a car check-in. If no car is left on site, the booking goes back to confirmed. */
+  function undoCarCheckIn(db, b, ids) {
+    b.vehicles.filter((v) => ids.includes(v.id) && v.arrivedAt).forEach((v) => { v.arrivedAt = null; log(b, `Car check-in undone: ${carName(v)}`); });
+    if (b.status === 'checked_in' && !carsIn(b)) { delete b.checkedInAt; setStatus(db, b, 'confirmed', 'no cars on site'); }
     save(db);
   }
 
@@ -367,7 +427,9 @@ const HC = (() => {
       firstName: 'Erased', lastName: 'guest', email: `erased-${g.id}@invalid`, phone: '', address: '',
       idType: '', idNumber: '', vehicleReg: '', notes: '', marketingConsent: false, erasedAt: new Date().toISOString(),
     });
-    db.bookings.filter((b) => b.guestId === g.id).forEach((b) => { b.party = []; b.vehicleReg = ''; b.requests = ''; });
+    db.bookings.filter((b) => b.guestId === g.id).forEach((b) => { b.party = []; b.vehicles = []; b.vehicleReg = ''; b.requests = '';
+      b.history.forEach((h) => { h.what = h.what.replace(/^(Car arrived|Car check-in undone): .*/, '$1'); }); // plates and drivers' names
+    });
     save(db);
   }
 
@@ -392,6 +454,7 @@ const HC = (() => {
     fmt, parse, today, addDays, nights, pretty, esc, uid,
     load, save, reset,
     site, guest, guestName, conflicts, isAvailable, availableSites, validateStay, nextFree, SITE_DESCRIPTIONS,
+    carName, carsIn, setVehicles, checkInCars, undoCarCheckIn,
     extra, stayDates, extrasOn, extraFree, checkExtras, refitExtras, extraCost, extrasTotal, bookingTotal,
     upsertGuest, createBooking, setStatus, findBooking, anonymiseGuest, log,
     toCSV, download,
