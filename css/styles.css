@@ -276,6 +276,22 @@ aside.summary .art { height: 92px; display: block; width: 100%; }
 details.change > summary { list-style: none; }
 details.change > summary::-webkit-details-marker { display: none; }
 
+/* extras picker */
+.extra { padding: var(--s3) 0; border-bottom: 1px solid var(--line-soft); }
+.extra:last-child { border-bottom: 0; }
+.extra-main { display: flex; justify-content: space-between; align-items: center; gap: var(--s4); }
+.extra-days { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; margin-top: var(--s2); }
+.extra-days .chip-toggle:disabled { opacity: .45; cursor: not-allowed; }
+.stepper { display: inline-flex; align-items: center; flex: none; border: 1px solid #c9c1ae; border-radius: var(--radius-sm); background: #fff; overflow: hidden; }
+.stepper button { width: 44px; height: 44px; border: 0; background: none; font: inherit; font-size: 1.25rem; font-weight: 700; color: var(--pine-800); cursor: pointer; }
+.stepper button:hover:not(:disabled) { background: var(--pine-100); }
+.stepper button:focus-visible { outline-offset: -3px; }
+.stepper button:disabled { color: #a9a596; cursor: not-allowed; }
+.stepper output { min-width: 28px; text-align: center; font-weight: 700; }
+.extra.on .stepper { border-color: var(--pine-500); }
+table:not(.tape) td.wraps { white-space: normal; min-width: 13rem; }
+.linklike { background: none; border: 0; padding: 0; font: inherit; font-weight: 700; color: inherit; cursor: pointer; text-align: left; }
+
 /* site map */
 .map-layout { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: var(--s4); align-items: start; }
 @media (max-width: 860px) { .map-layout { grid-template-columns: 1fr; } }
