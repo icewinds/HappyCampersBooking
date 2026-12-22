@@ -13,8 +13,10 @@
     features: new Set(),
     view: 'list',
     siteId: null,
+    extras: [],
     mapPick: null,
   };
+  let extrasPicker = null; // the picker on the registration form
   let openAfterRoute = null; // booking to show directly when moving to #manage
 
   const FEATURES = [
@@ -31,6 +33,7 @@
   const cur = () => db.settings.currency ?? 'R';
   const money = (n) => `${cur()}${n.toLocaleString('en-ZA').replace(/,/g, ' ')}`;
   const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
+  const onOffer = () => db.extras.filter((x) => x.status === 'active');
   const people = () => state.adults + state.children;
   const nightsSel = () => HC.nights(state.arrive, state.depart);
 
@@ -325,6 +328,9 @@
               ${pets ? `<li>${esc(db.settings.petPolicy)}</li>` : ''}
               <li>${esc(db.settings.houseRules)}</li>
             </ul>
+            ${onOffer().length ? `<h2 class="h3" style="margin-top:var(--s5)">Extras you can add</h2>
+            <ul class="plain">${onOffer().map((x) => `<li>${esc(x.name)}, ${money(x.price)} ${HC.EXTRA_UNITS[x.unit].short}</li>`).join('')}</ul>
+            <p class="muted small">Choose these when you book.</p>` : ''}
             ${p ? `<h2 class="h3" style="margin-top:var(--s5)">Where it is</h2>
               <svg class="sitemap" viewBox="0 0 800 480" aria-label="Map showing ${esc(s.name)}" style="max-width:560px">${HC_ART.mapBase()}${pinMarkup(s, 'selected free', true)}</svg>` : ''}
           </div>
@@ -347,9 +353,9 @@
 
   // ---------- registration (short: who and how to reach you) ----------
   function renderRegister() {
+    db = HC.load();
     const s = HC.site(db, state.siteId);
     const n = nightsSel();
-    const total = money(s.rate * n);
     const submitLabel = db.settings.requireApproval ? 'Request booking' : 'Confirm booking';
     app.innerHTML = `
       <div class="wrap">
@@ -371,6 +377,7 @@
             ${fld('country', 'Country', { autocomplete: 'country-name', value: 'South Africa' })}
             <div class="field" style="flex:0 0 140px"><label for="pets">Pets coming</label><input id="pets" name="pets" type="number" inputmode="numeric" min="0" max="4" value="0"></div>
           </div>
+          ${onOffer().length ? '<fieldset><legend>Add extras</legend><p class="muted small" style="margin:0">Optional. You pay for these at the site with your stay.</p><div id="extras"></div></fieldset>' : ''}
           <label class="check"><input type="checkbox" name="rules" id="rules"> <span>I agree to the site rules: ${esc(db.settings.houseRules)}</span></label>
           <label class="check"><input type="checkbox" name="privacy" id="privacy"> <span>I understand my details are kept for ${db.settings.retentionMonths} months for the visitor register, then deleted.</span></label>
           <div class="field-err hidden" id="consentErr">Please tick both boxes to continue.</div>
@@ -379,7 +386,7 @@
             <button class="btn secondary" type="button" data-back>Back to sites</button>
             <button class="btn cta" type="submit">${submitLabel}</button>
           </div>
-          <div class="mobile-bar"><div><strong>${esc(total)}</strong> <span class="muted small">for ${plural(n, 'night')}</span></div><button class="btn cta" type="submit">${submitLabel}</button></div>
+          <div class="mobile-bar"><div><strong data-total></strong> <span class="muted small">for ${plural(n, 'night')}</span></div><button class="btn cta" type="submit">${submitLabel}</button></div>
         </form>
         <aside class="card summary">
           ${s.photo ? `<img class="art photo" src="${esc(s.photo)}" alt="">` : HC_ART.band(s.type)}
@@ -389,7 +396,9 @@
             <div class="summary-line" style="margin-top:var(--s3)"><span>Arrive</span><span>${HC.pretty(state.arrive)} from ${esc(db.settings.checkInTime)}</span></div>
             <div class="summary-line"><span>Depart</span><span>${HC.pretty(state.depart)} by ${esc(db.settings.checkOutTime)}</span></div>
             <div class="summary-line"><span>Guests</span><span>${plural(state.adults, 'adult')}${state.children ? `, ${plural(state.children, 'child', 'children')}` : ''}</span></div>
-            <div class="summary-line"><span>${money(s.rate)} × ${plural(n, 'night')}</span><strong>${esc(total)}</strong></div>
+            <div class="summary-line"><span>${money(s.rate)} × ${plural(n, 'night')}</span><span>${money(s.rate * n)}</span></div>
+            <div id="extraLines"></div>
+            <div class="summary-line"><strong>Total</strong><strong data-total></strong></div>
             <p class="muted small">You pay the campsite directly. Nothing is charged now. ${esc(db.settings.cancellationPolicy)}</p>
             <button class="btn secondary small" type="button" data-back>Change site or dates</button>
           </div>
@@ -397,6 +406,14 @@
       </div>
       </div>`;
     app.querySelectorAll('[data-back]').forEach((b) => b.addEventListener('click', renderSearch));
+    const showTotal = (lines) => {
+      state.extras = lines;
+      document.getElementById('extraLines').innerHTML = HC_EXTRAS.summaryLines(db, lines, state.arrive, state.depart);
+      app.querySelectorAll('[data-total]').forEach((el) => { el.textContent = money(s.rate * n + HC.extrasTotal(lines, state.arrive, state.depart)); });
+    };
+    const box = document.getElementById('extras');
+    extrasPicker = box && HC_EXTRAS.picker(box, { db, arrive: state.arrive, depart: state.depart, lines: state.extras, onChange: showTotal });
+    showTotal(extrasPicker ? extrasPicker.get() : []);
     const form = document.getElementById('reg');
     form.addEventListener('input', (e) => { if (e.target.getAttribute('aria-invalid')) clearErr(e.target); });
     form.addEventListener('submit', (e) => { e.preventDefault(); submitRegistration(form); });
@@ -438,11 +455,20 @@
       const b = HC.createBooking(db, {
         siteId: state.siteId, guestId: g.id, arrive: state.arrive, depart: state.depart,
         adults: state.adults, children: state.children, pets: +val('pets') || 0,
-        vehicleReg: g.vehicleReg || '',
+        vehicleReg: g.vehicleReg || '', extras: state.extras,
       });
+      state.extras = [];
       renderConfirm(b);
       window.scrollTo(0, 0);
     } catch (ex) {
+      if (ex.code === 'extras') {
+        // Someone else took the last one: keep what they typed and show what's still free.
+        db = HC.load();
+        extrasPicker.refresh(db);
+        document.getElementById('regErr').innerHTML = `<div class="alert error">${esc(ex.message)} We've updated your extras. Check them and confirm again.</div>`;
+        window.scrollTo(0, 0);
+        return;
+      }
       document.getElementById('regErr').innerHTML = `<div class="alert error">${esc(ex.message)} <button class="btn small secondary" type="button" id="pickAgain">Pick another site</button></div>`;
       document.getElementById('pickAgain').addEventListener('click', renderSearch);
       window.scrollTo(0, 0);
@@ -529,7 +555,8 @@
           <dt>Site</dt><dd>${esc(s.name)} · ${esc(HC.SITE_TYPES[s.type])}</dd>
           <dt>Arrive</dt><dd>${HC.pretty(b.arrive, { weekday: 'long', day: 'numeric', month: 'long' })}, from ${esc(db.settings.checkInTime)}</dd>
           <dt>Leave</dt><dd>${HC.pretty(b.depart, { weekday: 'long', day: 'numeric', month: 'long' })}, by ${esc(db.settings.checkOutTime)}</dd>
-          <dt>Cost</dt><dd>${money(s.rate * HC.nights(b.arrive, b.depart))}, paid at the site</dd>
+          ${b.extras.length ? `<dt>Extras</dt><dd>${b.extras.map((l) => esc(HC_EXTRAS.label(l))).join('<br>')}</dd>` : ''}
+          <dt>Cost</dt><dd>${money(HC.bookingTotal(db, b))}${b.extras.length ? ' with extras' : ''}, paid at the site</dd>
         </dl>
         <p class="muted small">In the full system a confirmation email goes to ${esc(g.email)}.</p>
         <div class="actions">
@@ -592,10 +619,19 @@
           <dl class="kv" style="margin-top:var(--s4)">
             <dt>Dates</dt><dd>${HC.pretty(b.arrive)} to ${HC.pretty(b.depart)} · ${plural(n, 'night')}</dd>
             <dt>Party</dt><dd>${plural(b.adults, 'adult')}, ${plural(b.children, 'child', 'children')}${b.pets ? `, ${plural(b.pets, 'pet')}` : ''}</dd>
-            <dt>Cost</dt><dd>${money(s.rate * n)}, paid at the site</dd>
+            ${b.extras.length ? `<dt>Extras</dt><dd>${b.extras.map((l) => esc(HC_EXTRAS.label(l))).join('<br>')}</dd>` : ''}
+            <dt>Cost</dt><dd>${money(HC.bookingTotal(db, b))}${b.extras.length ? ' with extras' : ''}, paid at the site</dd>
             <dt>Online check-in</dt><dd>${b.onlineCheckIn ? 'Done. Drive straight to your site.' : 'Not yet. Add your ID below.'}</dd>
           </dl>
           ${live ? `<div style="margin-top:var(--s5);padding-top:var(--s4);border-top:1px solid var(--line)">${arrivalForm(b, g)}</div>
+          ${onOffer().length || b.extras.length ? `<details class="change" style="margin-top:var(--s5)"><summary class="btn secondary">${b.extras.length ? 'Change extras' : 'Add extras'}</summary>
+            <form id="extrasF" style="margin-top:var(--s4)">
+              <div id="extras"></div>
+              <p>New total: <strong id="extrasSum"></strong></p>
+              <div id="extrasErr" role="alert"></div>
+              <button class="btn" type="submit">Save extras</button>
+            </form>
+          </details>` : ''}
           <details class="change" style="margin-top:var(--s5)"><summary class="btn secondary">Change dates or party size</summary>
             <form id="changeF" style="margin-top:var(--s4)">
               <div class="row">
@@ -626,6 +662,29 @@
     document.getElementById('backFind').addEventListener('click', () => renderManage());
     document.getElementById('ics2').addEventListener('click', () => HC.download(`${b.ref}.ics`, ics(b, s), 'text/calendar'));
     bindArrival(b, g, (checkedIn) => renderBooking(b, `<div class="alert ok">${checkedIn ? "You're checked in online. Drive straight to your site when you arrive." : 'Arrival details saved.'}</div>`));
+    const extrasF = document.getElementById('extrasF');
+    if (extrasF) {
+      const sum = (lines) => { document.getElementById('extrasSum').textContent = money(HC.bookingTotal(db, { ...b, extras: lines })); };
+      const picker = HC_EXTRAS.picker(document.getElementById('extras'), { db, arrive: b.arrive, depart: b.depart, lines: b.extras, ignoreId: b.id, onChange: sum });
+      sum(picker.get());
+      extrasF.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const lines = picker.get();
+        const latest = HC.load();
+        const short = HC.checkExtras(latest, lines, b.arrive, b.depart, b.id);
+        if (short) {
+          picker.refresh(latest);
+          document.getElementById('extrasErr').innerHTML = `<div class="alert error">${esc(short)} We've updated your extras. Check them and save again.</div>`;
+          return;
+        }
+        db = latest;
+        const nowB = db.bookings.find((x) => x.id === b.id);
+        nowB.extras = lines;
+        HC.log(nowB, `Guest changed extras: ${HC_EXTRAS.list(nowB) || 'none'}`);
+        HC.save(db);
+        renderBooking(nowB, '<div class="alert ok">Your extras have been updated.</div>');
+      });
+    }
     document.getElementById('changeF')?.addEventListener('submit', (e) => {
       e.preventDefault();
       const f = e.target;
@@ -638,11 +697,19 @@
         const next = HC.nextFree(db, s.id, nb.arrive, HC.nights(nb.arrive, nb.depart));
         return fail(`${s.name} is booked for some of those nights.${next ? ` It's free for that length of stay from ${HC.pretty(next)}.` : ''}`);
       }
+      const extras = HC.refitExtras(b.extras, b, nb);
+      const short = HC.checkExtras(db, extras, nb.arrive, nb.depart, b.id);
+      if (short) return fail(`${short} Change your extras first, or pick other dates.`);
+      const lost = b.extras.filter((l) => !extras.some((x) => x.extraId === l.extraId)).map((l) => l.name);
+      const fewer = extras.filter((l) => l.days && l.days.length < b.extras.find((x) => x.extraId === l.extraId).days.length).map((l) => l.name);
+      nb.extras = extras;
       const before = `${b.arrive}–${b.depart}, ${b.adults}+${b.children}`;
       Object.assign(b, nb);
       HC.log(b, `Guest changed booking: ${before} → ${b.arrive}–${b.depart}, ${b.adults}+${b.children}`);
       HC.save(db);
-      renderBooking(b, '<div class="alert ok">Your booking has been updated.</div>');
+      renderBooking(b, `<div class="alert ok">Your booking has been updated.</div>
+        ${lost.length ? `<div class="alert info">Removed because the hire days are outside your new dates: ${esc(lost.join(', '))}.</div>` : ''}
+        ${fewer.length ? `<div class="alert info">Now hired for fewer days, to fit your new dates: ${esc(fewer.join(', '))}.</div>` : ''}`);
     });
     document.getElementById('cancel')?.addEventListener('click', () => {
       document.getElementById('cancelBox').innerHTML = `<div class="alert error">Cancel your stay at ${esc(s.name)} on ${HC.pretty(b.arrive)}? The site goes back on sale straight away. ${esc(st.cancellationPolicy)}
