@@ -8,6 +8,7 @@
  */
 const HC = (() => {
   const KEY = 'happy-campers-demo-v1';
+  const SESSION_KEY = 'happy-campers-demo-account'; // id of the signed-in guest account
 
   // ---------- date helpers (dates are local 'YYYY-MM-DD' strings) ----------
   const pad = (n) => String(n).padStart(2, '0');
@@ -200,7 +201,7 @@ const HC = (() => {
         retentionMonths: 24,
         ...SETTINGS_EXTRA,
       },
-      sites, guests, bookings, extras: sampleExtras(),
+      sites, guests, bookings, extras: sampleExtras(), accounts: [],
     };
     // Its own random stream, so adding extras leaves the sample bookings as they were.
     const rx = rng(7);
@@ -271,6 +272,7 @@ const HC = (() => {
     });
     if (!db.extras) db.extras = sampleExtras();
     db.bookings.forEach((b) => { if (!b.extras) b.extras = []; });
+    if (!db.accounts) db.accounts = [];
     return db;
   }
   function save(db) { localStorage.setItem(KEY, JSON.stringify(db)); }
@@ -421,8 +423,62 @@ const HC = (() => {
     return g && g.email === email.trim().toLowerCase() ? b : null;
   }
 
+  // ---------- guest accounts ----------
+  // An account is optional: { id, email, firstName, lastName, phone, country, salt, hash, createdAt }.
+  // A booking belongs to an account through b.accountId. Bookings are never matched by email
+  // alone, because this demo can't check that someone owns the address they register with.
+  // The password is hashed, but anyone with access to this browser can read the demo's data:
+  // a real deployment must do sign-in on a server.
+  const normEmail = (v) => (v || '').trim().toLowerCase();
+  const toHex = (buf) => Array.from(new Uint8Array(buf), (x) => x.toString(16).padStart(2, '0')).join('');
+  const fromHex = (hex) => Uint8Array.from(hex.match(/../g), (x) => parseInt(x, 16));
+  async function hashPassword(password, salt) {
+    const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits']);
+    return toHex(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: fromHex(salt), iterations: 100000 }, key, 256));
+  }
+  const accountByEmail = (db, email) => db.accounts.find((a) => a.email === normEmail(email));
+
+  /** The signed-in account, or null. */
+  const currentAccount = (db) => db.accounts.find((a) => a.id === localStorage.getItem(SESSION_KEY)) || null;
+  const signOut = () => localStorage.removeItem(SESSION_KEY);
+
+  /** Create an account and sign in. Throws with code 'exists' if the email already has one. */
+  async function register({ email, password, firstName, lastName, phone, country }) {
+    const salt = toHex(crypto.getRandomValues(new Uint8Array(16)));
+    const hash = await hashPassword(password, salt);
+    const db = load(); // after the wait, so nothing saved meanwhile is lost
+    if (accountByEmail(db, email)) throw Object.assign(new Error('There is already an account with that email.'), { code: 'exists' });
+    const a = { id: uid('a'), email: normEmail(email), firstName, lastName, phone, country, salt, hash, createdAt: new Date().toISOString() };
+    db.accounts.push(a);
+    save(db);
+    localStorage.setItem(SESSION_KEY, a.id);
+    return a;
+  }
+
+  /** Returns the account, or null if the email or password is wrong. */
+  async function signIn(email, password) {
+    const a = accountByEmail(load(), email);
+    if (!a || await hashPassword(password, a.salt) !== a.hash) return null;
+    localStorage.setItem(SESSION_KEY, a.id);
+    return a;
+  }
+
+  const accountBookings = (db, a) => db.bookings.filter((b) => b.accountId === a.id);
+
+  /** Add a booking to an account. Call only once the guest has shown it's theirs, by its reference. */
+  function claimBooking(db, a, b) {
+    if (b.accountId || guest(db, b.guestId)?.email !== a.email) return false;
+    b.accountId = a.id;
+    log(b, 'Guest added this booking to their account');
+    save(db);
+    return true;
+  }
+
   /** Remove personal data but keep the booking stats (right to erasure). */
   function anonymiseGuest(db, g) {
+    // Their account goes too, found by email or by the bookings it holds
+    const gone = new Set(db.bookings.filter((b) => b.guestId === g.id && b.accountId).map((b) => b.accountId));
+    db.accounts = db.accounts.filter((a) => a.email !== g.email && !gone.has(a.id));
     Object.assign(g, {
       firstName: 'Erased', lastName: 'guest', email: `erased-${g.id}@invalid`, phone: '', address: '',
       idType: '', idNumber: '', vehicleReg: '', notes: '', marketingConsent: false, erasedAt: new Date().toISOString(),
@@ -457,6 +513,7 @@ const HC = (() => {
     carName, carsIn, setVehicles, checkInCars, undoCarCheckIn,
     extra, stayDates, extrasOn, extraFree, checkExtras, refitExtras, extraCost, extrasTotal, bookingTotal,
     upsertGuest, createBooking, setStatus, findBooking, anonymiseGuest, log,
+    SESSION_KEY, currentAccount, accountByEmail, accountBookings, register, signIn, signOut, claimBooking,
     toCSV, download,
   };
 })();

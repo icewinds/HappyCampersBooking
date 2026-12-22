@@ -4,7 +4,7 @@ A two-sided proof of concept for campsites, cabins and lodges. It handles **book
 
 | Demo | Who it's for | What it shows |
 |---|---|---|
-| `guest.html` | Visitors | Search by dates and party size; filter by stay type and amenities; pick from a list or an interactive site map; register the lead guest, party and vehicles with inline validation; get a reference and calendar file; look up, check in online or cancel; add extras such as hot tubs, kayaks and firewood. |
+| `guest.html` | Visitors | Search by dates and party size; filter by stay type and amenities; pick from a list or an interactive site map; register the lead guest, party and vehicles with inline validation; get a reference and calendar file; look up, check in online or cancel; add extras such as hot tubs, kayaks and firewood; optionally create an account and sign in to have details filled in and see all bookings. |
 | `manager.html` | Campsite staff | Quick find (press `/`) for bookings, guests and number plates; today board with fast check-in, one car at a time for groups; tape-chart calendar with drag to move and undo; bookings list; visitor register with CSV export and erasure; sites and closures; extras with prices and stock; Plan & billing; settings. |
 
 ## How it works
@@ -13,6 +13,7 @@ A two-sided proof of concept for campsites, cabins and lodges. It handles **book
 - Both halves share one "database" in the browser's `localStorage` (`js/store.js`), so a booking made on the guest site shows up in the manager console in the same browser.
 - Sample data is generated relative to today, so the demo always looks live. Reset it from **Manager → Settings**.
 - Extras (**Manager → Extras**) are charged per night, per day on days the guest picks, or once per item. Stock is checked for each day, so a campsite can't hire out more than it has. Guests pay at the site. `js/extras.js` is the picker both halves share.
+- Guest accounts are optional. They live in the same `localStorage`, so an account works only in the browser it was made in. Passwords are salted and hashed (PBKDF2), but with no server this shows the flow and isn't real security. A booking joins an account when it's made signed in, or when the guest gives its reference. It is never matched by email alone, because the demo can't verify who owns an address.
 - `js/pricing.js` is the subscription model: billed on the campsite's maximum occupancy, free up to 15 heads, then R1 per head per month for every head. **Manager → Plan & billing** shows it for the open sites.
 
 ## Design
@@ -34,7 +35,7 @@ GitHub Pages needs the repository to be public, or a paid GitHub plan for privat
 
 ## Moving past the POC
 
-`js/store.js` is the only file that touches storage. Swap its functions for calls to a real API (for example Supabase/Postgres with row-level security per campsite) and add staff sign-in, and the UI can stay as it is.
+`js/store.js` is the only file that touches storage. Swap its functions for calls to a real API (for example Supabase/Postgres with row-level security per campsite) and add staff sign-in, move guest sign-in to the server (with email verification and password reset), and the UI can stay as it is.
 
 ## Campsite finder (find.html)
 

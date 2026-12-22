@@ -18,6 +18,10 @@
   };
   let extrasPicker = null; // the picker on the registration form
   let openAfterRoute = null; // booking to show directly when moving to #manage
+  let draft = null; // what was typed on the registration form before leaving it to sign in
+  let bookingWaits = false; // signing in from the registration form: go back to it afterwards
+  let claimId = null; // booking to add to the account once signed in
+  const me = () => HC.currentAccount(db);
 
   const FEATURES = [
     ['power', 'Electric hook-up', /electric/i],
@@ -50,7 +54,19 @@
   }
   renderFooter();
 
-  window.addEventListener('storage', (e) => { if (e.key === HC.KEY) db = HC.load(); });
+  function updateNav() {
+    document.getElementById('accountLink').textContent = me() ? 'My account' : 'Sign in';
+    document.querySelector('[data-tab="manage"]').textContent = me() ? 'My bookings' : 'My booking';
+  }
+  updateNav();
+
+  window.addEventListener('storage', (e) => {
+    if (e.key === HC.KEY) db = HC.load();
+    if (e.key === HC.SESSION_KEY) { // signed in or out in another tab
+      updateNav();
+      if (['#manage', '#account', '#register'].includes(location.hash)) route();
+    }
+  });
 
   function setTab(tab) {
     document.querySelectorAll('[data-tab]').forEach((a) => a.classList.toggle('active', a.dataset.tab === tab));
@@ -360,6 +376,8 @@
     db = HC.load();
     const s = HC.site(db, state.siteId);
     const n = nightsSel();
+    const a = me();
+    const pre = { country: 'South Africa', ...draft, ...a };
     const submitLabel = db.settings.requireApproval ? 'Request booking' : 'Confirm booking';
     app.innerHTML = `
       <div class="wrap">
@@ -368,18 +386,21 @@
         <form class="card" id="reg" novalidate>
           <h1>Who's booking?</h1>
           <p class="muted">Just the lead guest for now. You can add your party, number plate and arrival time after booking.</p>
+          ${a ? `<div class="account-strip"><span>Signed in as <strong>${esc(HC.guestName(a))}</strong>. We've filled in your details.</span></div>`
+            : `<div class="account-strip"><span><strong>Have an account?</strong> Sign in and we'll fill this in for you.</span>
+              <span class="actions"><button class="btn small" type="button" data-auth="#account">Sign in</button><button class="btn small secondary" type="button" data-auth="#register">Create an account</button></span></div>`}
           <div id="regErr" role="alert"></div>
           <div class="row">
-            ${fld('firstName', 'First name', { autocomplete: 'given-name' })}
-            ${fld('lastName', 'Last name', { autocomplete: 'family-name' })}
+            ${fld('firstName', 'First name', { autocomplete: 'given-name', value: pre.firstName })}
+            ${fld('lastName', 'Last name', { autocomplete: 'family-name', value: pre.lastName })}
           </div>
           <div class="row">
-            ${fld('email', 'Email', { type: 'email', autocomplete: 'email', hint: 'Your confirmation goes here.' })}
-            ${fld('phone', 'Mobile', { type: 'tel', autocomplete: 'tel', hint: 'For arrival-day messages only.' })}
+            ${fld('email', 'Email', { type: 'email', autocomplete: 'email', hint: a ? 'Your account email. Your confirmation goes here.' : 'Your confirmation goes here.', value: pre.email, readonly: !!a })}
+            ${fld('phone', 'Mobile', { type: 'tel', autocomplete: 'tel', hint: 'For arrival-day messages only.', value: pre.phone })}
           </div>
           <div class="row">
-            ${fld('country', 'Country', { autocomplete: 'country-name', value: 'South Africa' })}
-            <div class="field" style="flex:0 0 140px"><label for="pets">Pets coming</label><input id="pets" name="pets" type="number" inputmode="numeric" min="0" max="4" value="0"></div>
+            ${fld('country', 'Country', { autocomplete: 'country-name', value: pre.country })}
+            <div class="field" style="flex:0 0 140px"><label for="pets">Pets coming</label><input id="pets" name="pets" type="number" inputmode="numeric" min="0" max="4" value="${esc(draft?.pets || 0)}"></div>
           </div>
           ${onOffer().length ? '<fieldset><legend>Add extras</legend><p class="muted small" style="margin:0">Optional. You pay for these at the site with your stay.</p><div id="extras"></div></fieldset>' : ''}
           <label class="check"><input type="checkbox" name="rules" id="rules"> <span>I agree to the site rules: ${esc(db.settings.houseRules)}</span></label>
@@ -421,11 +442,16 @@
     const form = document.getElementById('reg');
     form.addEventListener('input', (e) => { if (e.target.getAttribute('aria-invalid')) clearErr(e.target); });
     form.addEventListener('submit', (e) => { e.preventDefault(); submitRegistration(form); });
+    form.querySelectorAll('[data-auth]').forEach((btn) => btn.addEventListener('click', () => {
+      draft = Object.fromEntries(['firstName', 'lastName', 'email', 'phone', 'country', 'pets'].map((k) => [k, form[k].value]));
+      bookingWaits = true;
+      location.hash = btn.dataset.auth;
+    }));
   }
 
-  function fld(name, label, { type = 'text', autocomplete = 'off', optional = false, hint = '', value = '' } = {}) {
+  function fld(name, label, { type = 'text', autocomplete = 'off', optional = false, hint = '', value = '', readonly = false } = {}) {
     return `<div class="field"><label for="${name}">${label}${optional ? ' <span class="muted" style="font-weight:400">(optional)</span>' : ''}</label>
-      <input id="${name}" name="${name}" type="${type}" autocomplete="${autocomplete}" value="${esc(value)}" ${optional ? '' : 'required'} aria-describedby="${name}-hint ${name}-err">
+      <input id="${name}" name="${name}" type="${type}" autocomplete="${autocomplete}" value="${esc(value)}" ${readonly ? 'readonly' : ''} ${optional ? '' : 'required'} aria-describedby="${name}-hint ${name}-err">
       <div class="field-err hidden" id="${name}-err"></div>${hint ? `<div class="hint" id="${name}-hint">${hint}</div>` : ''}</div>`;
   }
   function setErr(input, msg) {
@@ -438,12 +464,19 @@
     (document.getElementById(`${input.name}-err`) || document.getElementById(`${input.id}-err`))?.classList.add('hidden');
   }
 
-  function submitRegistration(f) {
-    const val = (k) => (f[k]?.value || '').trim();
+  /** Problems with the name and contact fields that a form has, as [[input, message]]. */
+  function contactErrors(f) {
     const errs = [];
     const need = { firstName: 'Enter your first name.', lastName: 'Enter your last name.', email: 'Enter your email address.', phone: 'Enter a mobile number.', country: 'Enter your country.' };
-    Object.entries(need).forEach(([k, msg]) => { if (!val(k)) errs.push([f[k], msg]); else clearErr(f[k]); });
-    if (val('email') && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(val('email'))) errs.push([f.email, 'That email address looks incomplete, for example name@example.com.']);
+    Object.entries(need).forEach(([k, msg]) => { if (!f[k]) return; if (!f[k].value.trim()) errs.push([f[k], msg]); else clearErr(f[k]); });
+    const email = f.email?.value.trim();
+    if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) errs.push([f.email, 'That email address looks incomplete, for example name@example.com.']);
+    return errs;
+  }
+
+  function submitRegistration(f) {
+    const val = (k) => (f[k]?.value || '').trim();
+    const errs = contactErrors(f);
     const consentOk = f.rules.checked && f.privacy.checked;
     document.getElementById('consentErr').classList.toggle('hidden', consentOk);
     errs.forEach(([el, msg]) => setErr(el, msg));
@@ -459,9 +492,10 @@
       const b = HC.createBooking(db, {
         siteId: state.siteId, guestId: g.id, arrive: state.arrive, depart: state.depart,
         adults: state.adults, children: state.children, pets: +val('pets') || 0,
-        vehicleReg: g.vehicleReg || '', extras: state.extras,
+        vehicleReg: g.vehicleReg || '', extras: state.extras, accountId: me()?.id || null,
       });
       state.extras = [];
+      draft = null;
       renderConfirm(b);
       window.scrollTo(0, 0);
     } catch (ex) {
@@ -570,19 +604,266 @@
           <button class="btn secondary" id="toManage">Manage this booking</button>
           <a class="btn secondary" href="manager.html#dashboard">See it in the manager console</a>
         </div>
+        ${b.accountId ? '<p class="small" style="margin-top:var(--s4)">Saved to your account under <a href="#manage">My bookings</a>.</p>' : `<div id="saveAccount">${saveAccountOffer(g)}</div>`}
         <div style="margin-top:var(--s6);padding-top:var(--s5);border-top:1px solid var(--line)">${arrivalForm(b, g)}</div>
       </div>
       </div>`;
     sessionStorage.setItem('hc-last', JSON.stringify({ ref: b.ref, email: g.email }));
     document.getElementById('ics').addEventListener('click', () => HC.download(`${b.ref}.ics`, ics(b, s), 'text/calendar'));
     document.getElementById('toManage').addEventListener('click', () => { openAfterRoute = b.id; location.hash = '#manage'; });
+    if (!b.accountId) bindSaveAccount(b, g);
     bindArrival(b, g, (checkedIn) => {
       document.getElementById('arrivalMsg').textContent = checkedIn ? "Saved. You're checked in online." : 'Saved.';
     });
   }
 
+  // ---------- accounts (optional: guests can always book without one) ----------
+  const MIN_PASSWORD = 8;
+  const demoNote = '<p class="muted small">Demo: accounts are kept in this browser only. Don\'t use a password you use anywhere else.</p>';
+  const passwordField = (isNew) => `
+    <div class="field"><label for="password">Password</label>
+      <div class="password"><input id="password" name="password" type="password" required autocomplete="${isNew ? 'new-password' : 'current-password'}" aria-describedby="password-hint password-err">
+        <button class="btn small secondary" type="button" data-showpw aria-pressed="false" aria-label="Show password">Show</button></div>
+      <div class="field-err hidden" id="password-err"></div>${isNew ? `<div class="hint" id="password-hint">At least ${MIN_PASSWORD} characters.</div>` : ''}</div>`;
+
+  /** Wire up a form with a password: show button, error clearing, and one submit at a time. */
+  function bindAuth(form, onSubmit) {
+    form.querySelector('[data-showpw]').addEventListener('click', (e) => {
+      const show = form.password.type === 'password';
+      form.password.type = show ? 'text' : 'password';
+      e.target.textContent = show ? 'Hide' : 'Show';
+      e.target.setAttribute('aria-pressed', String(show));
+    });
+    form.addEventListener('input', (e) => { if (e.target.getAttribute('aria-invalid')) clearErr(e.target); });
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = form.querySelector('[type="submit"]');
+      btn.disabled = true;
+      try { await onSubmit(); }
+      catch (ex) {
+        console.error(ex);
+        form.querySelector('[data-autherr]').innerHTML = '<div class="alert error">Something went wrong in this browser. Try again, or book without an account.</div>';
+      }
+      btn.disabled = false;
+    });
+  }
+  const newPasswordErrors = (f) => (f.password.value.length < MIN_PASSWORD ? [[f.password, `Use at least ${MIN_PASSWORD} characters.`]] : []);
+  function showErrors(errs) {
+    errs.forEach(([el, msg]) => setErr(el, msg));
+    if (errs.length) errs[0][0].focus();
+    return errs.length > 0;
+  }
+
+  /** After signing in: add the waiting booking to the account, then go back to what they were doing. */
+  function afterAuth() {
+    db = HC.load();
+    updateNav();
+    const b = claimId && db.bookings.find((x) => x.id === claimId);
+    claimId = null;
+    if (b && HC.claimBooking(db, me(), b)) openAfterRoute = b.id;
+    location.hash = bookingWaits ? '#book' : '#manage';
+  }
+
+  const authIntro = () => (bookingWaits ? `<p><a href="#book">← Back to your booking</a></p>` : '');
+
+  function renderSignIn() {
+    setTab('account');
+    const b = claimId && db.bookings.find((x) => x.id === claimId);
+    app.innerHTML = `
+      <div class="wrap"><div class="narrow">
+        ${authIntro()}
+        <div class="card">
+          <h1>Sign in</h1>
+          <p class="muted">${b ? `Sign in to add booking ${esc(b.ref)} to your account.` : 'See your bookings and book without typing your details again.'}</p>
+          <form id="signin" novalidate>
+            <div data-autherr role="alert"></div>
+            ${fld('email', 'Email', { type: 'email', autocomplete: 'username', value: (b ? HC.guest(db, b.guestId).email : draft?.email) || '' })}
+            ${passwordField(false)}
+            <button class="btn cta" type="submit">Sign in</button>
+          </form>
+          <p style="margin-top:var(--s5)">New here? <a href="#register">Create an account</a></p>
+          <p class="muted small">Forgot your password? Call ${esc(db.settings.phone)}. You can also <a href="#book">book without an account</a>.</p>
+          ${demoNote}
+        </div>
+      </div></div>`;
+    const f = document.getElementById('signin');
+    bindAuth(f, async () => {
+      const errs = contactErrors(f);
+      if (!f.password.value) errs.push([f.password, 'Enter your password.']);
+      if (showErrors(errs)) return;
+      if (await HC.signIn(f.email.value, f.password.value)) return afterAuth();
+      f.querySelector('[data-autherr]').innerHTML = '<div class="alert error">That email and password don\'t match an account. Check both and try again.</div>';
+      f.password.value = '';
+      f.password.focus();
+    });
+    window.scrollTo(0, 0);
+  }
+
+  function renderCreateAccount() {
+    setTab('account');
+    app.innerHTML = `
+      <div class="wrap"><div class="narrow">
+        ${authIntro()}
+        <div class="card">
+          <h1>Create an account</h1>
+          <p class="muted">Save your details once, and keep all your bookings in one place.</p>
+          <form id="create" novalidate>
+            <div data-autherr role="alert"></div>
+            <div class="row">
+              ${fld('firstName', 'First name', { autocomplete: 'given-name', value: draft?.firstName })}
+              ${fld('lastName', 'Last name', { autocomplete: 'family-name', value: draft?.lastName })}
+            </div>
+            ${fld('email', 'Email', { type: 'email', autocomplete: 'username', hint: 'You sign in with this.', value: draft?.email })}
+            <div class="row">
+              ${fld('phone', 'Mobile', { type: 'tel', autocomplete: 'tel', value: draft?.phone })}
+              ${fld('country', 'Country', { autocomplete: 'country-name', value: draft?.country || 'South Africa' })}
+            </div>
+            ${passwordField(true)}
+            <button class="btn cta" type="submit">Create account</button>
+          </form>
+          <p style="margin-top:var(--s5)">Already have an account? <a href="#account">Sign in</a></p>
+          ${demoNote}
+        </div>
+      </div></div>`;
+    const f = document.getElementById('create');
+    bindAuth(f, async () => {
+      if (showErrors([...contactErrors(f), ...newPasswordErrors(f)])) return;
+      const val = (k) => f[k].value.trim();
+      try {
+        await HC.register({ firstName: val('firstName'), lastName: val('lastName'), email: val('email'), phone: val('phone'), country: val('country'), password: f.password.value });
+      } catch (ex) {
+        if (ex.code !== 'exists') throw ex;
+        setErr(f.email, 'There is already an account with that email. Sign in instead.');
+        f.email.focus();
+        return;
+      }
+      afterAuth();
+    });
+    window.scrollTo(0, 0);
+  }
+
+  // Offered after booking without an account. We already have their details, so only a password is needed.
+  function saveAccountOffer(g) {
+    if (HC.accountByEmail(db, g.email)) {
+      return `<div class="account-strip"><span><strong>You already have an account.</strong> Sign in to add this booking to it.</span>
+        <span class="actions"><button class="btn small" type="button" id="claim">Sign in</button></span></div>`;
+    }
+    return `<details class="change" style="margin-top:var(--s4)"><summary class="btn secondary">Save this to an account</summary>
+      <form id="quick" novalidate style="margin-top:var(--s4);max-width:420px">
+        <p class="muted">Pick a password and we'll keep this booking and your details for next time.</p>
+        <div data-autherr role="alert"></div>
+        ${fld('email', 'Email', { type: 'email', autocomplete: 'username', value: g.email, readonly: true })}
+        ${passwordField(true)}
+        <button class="btn" type="submit">Create account</button>
+        ${demoNote}
+      </form></details>`;
+  }
+  function bindSaveAccount(b, g) {
+    document.getElementById('claim')?.addEventListener('click', () => { claimId = b.id; location.hash = '#account'; });
+    const f = document.getElementById('quick');
+    if (!f) return;
+    bindAuth(f, async () => {
+      if (showErrors(newPasswordErrors(f))) return;
+      await HC.register({ firstName: g.firstName, lastName: g.lastName, email: g.email, phone: g.phone, country: g.country, password: f.password.value });
+      // Keep the page as it is, in case they've started on their arrival details. The forms on it
+      // hold on to b, so point b and db at the fresh copy.
+      db = HC.load();
+      const i = db.bookings.findIndex((x) => x.id === b.id), j = db.guests.findIndex((x) => x.id === g.id);
+      db.bookings[i] = Object.assign(b, db.bookings[i]);
+      db.guests[j] = Object.assign(g, db.guests[j]);
+      HC.claimBooking(db, me(), b);
+      updateNav();
+      document.getElementById('saveAccount').innerHTML = '<div class="alert ok" role="status">Your account is ready and you\'re signed in. This booking is under <a href="#manage">My bookings</a>.</div>';
+    });
+  }
+
+  function renderAccount(msg = '') {
+    setTab('account');
+    const a = me();
+    app.innerHTML = `
+      <div class="wrap"><div class="narrow">
+        <div class="card">
+          <div class="spread"><h1 style="margin:0">My account</h1><button class="btn small secondary" type="button" id="signout">Sign out</button></div>
+          <p class="muted">We fill these in for you when you book. Changing them here doesn't change bookings you've already made.</p>
+          ${msg}
+          <form id="profile" novalidate>
+            <div class="row">
+              ${fld('firstName', 'First name', { autocomplete: 'given-name', value: a.firstName })}
+              ${fld('lastName', 'Last name', { autocomplete: 'family-name', value: a.lastName })}
+            </div>
+            ${fld('email', 'Email', { type: 'email', value: a.email, readonly: true, hint: "You sign in with this, so it can't be changed here." })}
+            <div class="row">
+              ${fld('phone', 'Mobile', { type: 'tel', autocomplete: 'tel', value: a.phone })}
+              ${fld('country', 'Country', { autocomplete: 'country-name', value: a.country })}
+            </div>
+            <div class="actions"><button class="btn" type="submit">Save details</button><a class="btn secondary" href="#manage">My bookings</a></div>
+          </form>
+        </div>
+      </div></div>`;
+    const f = document.getElementById('profile');
+    f.addEventListener('input', (e) => { if (e.target.getAttribute('aria-invalid')) clearErr(e.target); });
+    f.addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (showErrors(contactErrors(f))) return;
+      db = HC.load();
+      const acc = me();
+      if (!acc) return route(); // signed out in another tab
+      ['firstName', 'lastName', 'phone', 'country'].forEach((k) => { acc[k] = f[k].value.trim(); });
+      HC.save(db);
+      renderAccount('<div class="alert ok" role="status">Your details are saved.</div>');
+    });
+    document.getElementById('signout').addEventListener('click', () => {
+      HC.signOut();
+      sessionStorage.removeItem('hc-last'); // the find form would show their last booking
+      draft = null;
+      updateNav();
+      location.hash = '#book';
+    });
+    window.scrollTo(0, 0);
+  }
+
+  // Signed in: every booking on the account, with the reference form for adding older ones.
+  function renderMyBookings(msg = '') {
+    setTab('manage');
+    const a = me(), t = HC.today();
+    const all = HC.accountBookings(db, a);
+    const isPast = (b) => b.depart < t || !HC.HOLDING.includes(b.status) || b.status === 'checked_out';
+    const upcoming = all.filter((b) => !isPast(b)).sort((x, y) => x.arrive.localeCompare(y.arrive));
+    const past = all.filter(isPast).sort((x, y) => y.arrive.localeCompare(x.arrive));
+    const row = (b) => `<div class="list-item"><div><strong>${esc(HC.site(db, b.siteId)?.name || b.siteId)}</strong> <span class="badge ${b.status}">${HC.STATUS[b.status]}</span><br>
+      <span class="muted small">${HC.pretty(b.arrive)} to ${HC.pretty(b.depart)} · ${esc(b.ref)}</span></div>
+      <button class="btn small secondary" data-openb="${esc(b.id)}" aria-label="View booking ${esc(b.ref)}">View</button></div>`;
+    app.innerHTML = `
+      <div class="wrap"><div class="narrow">
+        <div class="card">
+          <h1>Your bookings, ${esc(a.firstName)}</h1>
+          ${upcoming.length ? upcoming.map(row).join('') : `<p class="muted">Nothing coming up yet.</p><a class="btn cta" href="#book">Book a stay</a>`}
+          ${past.length ? `<h2 class="h3" style="margin-top:var(--s5)">Past and cancelled</h2>${past.map(row).join('')}` : ''}
+        </div>
+        <div class="card">
+          <h2 class="h3">Add an earlier booking</h2>
+          <p class="muted small">Booked before you had an account? Enter the reference from your confirmation. It must be under ${esc(a.email)}.</p>
+          ${msg}
+          <form id="find"><div class="field"><label for="ref">Booking reference</label><input id="ref" name="ref" required placeholder="HC-XXXXX" autocapitalize="characters"></div>
+            <button class="btn secondary" type="submit">Add booking</button></form>
+        </div>
+      </div></div>`;
+    app.querySelectorAll('[data-openb]').forEach((btn) => btn.addEventListener('click', () => renderBooking(db.bookings.find((b) => b.id === btn.dataset.openb))));
+    document.getElementById('find').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const ref = e.target.ref.value;
+      db = HC.load();
+      if (!me()) return route();
+      const b = HC.findBooking(db, ref, a.email);
+      if (!b) return renderMyBookings(`<div class="alert error" role="alert">We couldn't find that reference under ${esc(a.email)}. Check your confirmation, or call ${esc(db.settings.phone)}.</div>`);
+      const added = HC.claimBooking(db, me(), b);
+      renderBooking(b, added ? '<div class="alert ok">Added to your bookings.</div>' : '');
+    });
+  }
+
   // ---------- manage booking ----------
   function renderManage(msg = '') {
+    if (me()) return renderMyBookings();
     setTab('manage');
     const last = JSON.parse(sessionStorage.getItem('hc-last') || 'null');
     app.innerHTML = `
@@ -597,6 +878,7 @@
           <button class="btn" type="submit">Find booking</button>
         </form>
         <p class="muted small" style="margin-top:var(--s4)">Lost your reference? Call ${esc(db.settings.phone)}.</p>
+        <p class="small">Have an account? <a href="#account">Sign in</a> to see all your bookings.</p>
       </div>
       </div>`;
     document.getElementById('find').addEventListener('submit', (e) => {
@@ -654,7 +936,7 @@
           <div class="actions" style="margin-top:var(--s5)">
             <button class="btn secondary" id="ics2">Add to calendar</button>
             ${live ? '<button class="btn secondary" id="cancel" style="color:var(--danger)">Cancel booking</button>' : ''}
-            <button class="btn secondary" id="backFind">Find another booking</button>
+            <button class="btn secondary" id="backFind">${me() ? 'Back to my bookings' : 'Find another booking'}</button>
           </div>
           <div id="cancelBox"></div>
         </div>
@@ -729,8 +1011,19 @@
 
   function route() {
     const h = location.hash;
+    if (h === '#account' || h === '#register') {
+      db = HC.load();
+      if (me()) return renderAccount();
+      return h === '#account' ? renderSignIn() : renderCreateAccount();
+    }
+    claimId = null;
+    if (bookingWaits) { // back from signing in part-way through a booking
+      bookingWaits = false;
+      if (['', '#book'].includes(h) && state.siteId) { renderRegister(); window.scrollTo(0, 0); return; }
+    }
     if (h === '#manage') {
-      if (openAfterRoute) { db = HC.load(); const b = db.bookings.find((x) => x.id === openAfterRoute); openAfterRoute = null; if (b) return renderBooking(b); }
+      db = HC.load();
+      if (openAfterRoute) { const b = db.bookings.find((x) => x.id === openAfterRoute); openAfterRoute = null; if (b) return renderBooking(b); }
       return renderManage();
     }
     if (h.startsWith('#site/')) return renderSite(decodeURIComponent(h.slice(6)));
