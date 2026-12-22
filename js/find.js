@@ -124,5 +124,6 @@
   }
 
   if (HC.currentAccount(HC.load())) document.getElementById('accountLink').textContent = 'My account';
+  HC_USAGE.page('find');
   render();
 })();

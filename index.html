@@ -53,12 +53,15 @@
     <h3>How the demo works</h3>
     <p class="muted">Both halves share one database in your browser. Make a booking on the guest site, then open the manager console and it will be on today's board or the calendar. You can reset the sample data from <a href="manager.html#settings">Manager → Settings</a>.</p>
   </div>
-  <footer class="foot">Happy Campers POC · static site on GitHub Pages</footer>
+  <footer class="foot">Happy Campers POC · static site on GitHub Pages · <a href="admin.html">Owners' admin</a></footer>
   <script src="js/art.js?v=dev"></script>
+  <script src="js/store.js?v=dev"></script>
+  <script src="js/usage.js?v=dev"></script>
   <script>
     document.getElementById('scene').innerHTML = HC_ART.scene();
     HC_ART.animateScene(document.querySelector('.landing-hero'));
     HC_ART.reveal('.portal, .wrap.how');
+    HC_USAGE.page('home');
   </script>
 </body>
 </html>

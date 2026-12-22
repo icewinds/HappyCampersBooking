@@ -28,10 +28,10 @@ jobs:
       - name: Collect site files
         run: |
           mkdir -p _site
-          cp -r index.html find.html guest.html manager.html css js _site/
+          cp -r index.html find.html guest.html manager.html admin.html css js _site/
           # Stamp asset links with the commit so browsers fetch fresh files after each deploy
           V="${GITHUB_SHA::7}"
-          sed -i "s/?v=dev/?v=$V/g" _site/*.html _site/js/manager.js
+          sed -i "s/?v=dev/?v=$V/g" _site/*.html _site/js/manager.js _site/js/admin.js
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
