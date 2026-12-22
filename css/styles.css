@@ -56,6 +56,8 @@ h1, h2, h3 { font-family: var(--font-display); line-height: 1.15; margin: 0 0 va
 h1 { font-size: clamp(1.7rem, 2.6vw, 2.2rem); font-weight: 800; }
 h2 { font-size: 1.35rem; font-weight: 700; }
 h3 { font-size: 1.05rem; font-weight: 700; }
+h1, h2, h3 { text-wrap: balance; }
+p, li, .muted, .small { text-wrap: pretty; }
 p { max-width: 70ch; }
 .muted { color: var(--muted); }
 .small { font-size: .875rem; }
@@ -160,6 +162,10 @@ legend { font-family: var(--font-display); font-weight: 700; font-size: 1.02rem;
 table { width: 100%; border-collapse: collapse; font-size: .94rem; }
 th, td { text-align: left; padding: .6rem .6rem; border-bottom: 1px solid var(--line-soft); vertical-align: top; }
 th { font-size: .8rem; font-weight: 700; color: var(--muted); }
+/* data tables: keep refs, dates and names on one line (the wrapper scrolls on phones); tag lists still wrap */
+table:not(.tape) :is(th, td) { white-space: nowrap; }
+table:not(.tape) td:has(.tag), table:not(.tape) td.empty { white-space: normal; }
+table:not(.tape) td:has(.tag) { min-width: 13rem; }
 tbody tr.clickable { cursor: pointer; }
 tbody tr.clickable:hover { background: var(--surface-2); }
 
@@ -236,6 +242,11 @@ tbody tr.clickable:hover { background: var(--surface-2); }
 .date-nudge { display: flex; gap: var(--s2); align-items: center; flex-wrap: wrap; }
 .filters { justify-content: space-between; }
 .type-tabs { display: flex; gap: 0; border-bottom: 2px solid var(--line); flex-wrap: wrap; }
+/* phones: one scrolling row of tabs; the rule is drawn inside so scrolling doesn't clip the active underline */
+@media (max-width: 640px) {
+  .type-tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; flex: 1 1 100%; border-bottom: 0; box-shadow: inset 0 -2px 0 var(--line); }
+  .type-tabs .tab { white-space: nowrap; flex: none; margin-bottom: 0; }
+}
 .tab { background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -2px; padding: .5rem .8rem; font: inherit; font-weight: 700; color: var(--muted); cursor: pointer; min-height: 40px; }
 .tab:hover { color: var(--pine-800); }
 .tab[aria-pressed="true"] { color: var(--pine-900); border-bottom-color: var(--lake); }
@@ -316,8 +327,9 @@ table:not(.tape) td.wraps { white-space: normal; min-width: 13rem; }
   .side a { white-space: nowrap; }
 }
 .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
-.kpi { padding: var(--s4) var(--s5); border-right: 1px solid var(--line-soft); }
-.kpi:last-child { border-right: 0; }
+/* hairlines between tiles that stay right however the grid wraps; the outer ones are clipped */
+.kpi { padding: var(--s4) var(--s5); box-shadow: 1px 0 0 var(--line-soft), 0 1px 0 var(--line-soft); }
+@media (max-width: 640px) { .kpi { padding: var(--s4); } .kpi:last-child:nth-child(odd) { grid-column: 1 / -1; } }
 .kpi .n { font-family: var(--font-display); font-size: 2.1rem; font-weight: 800; color: var(--pine-900); line-height: 1.1; }
 .kpi .l { color: var(--muted); font-size: .9rem; }
 .kpi.attention .n { color: var(--ember); }
