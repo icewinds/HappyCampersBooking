@@ -509,6 +509,10 @@ h3.sub { margin-top: var(--s5); }
 .account-strip .actions { margin: 0; }
 .password { display: flex; gap: var(--s2); align-items: center; }
 .password .btn { min-height: 44px; flex: none; }
+.social { display: grid; gap: var(--s2); margin: var(--s4) 0; }
+.social .btn { display: flex; align-items: center; justify-content: center; gap: var(--s3); min-height: 44px; }
+.or { display: flex; align-items: center; gap: var(--s3); margin: var(--s4) 0; color: var(--muted); font-size: .875rem; }
+.or::before, .or::after { content: ""; flex: 1; border-top: 1px solid var(--line); }
 input[readonly] { background: var(--surface-2); color: var(--ink-2); }
 
 /* ---------- owners' admin ---------- */

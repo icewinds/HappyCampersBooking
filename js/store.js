@@ -435,7 +435,8 @@ const HC = (() => {
   }
 
   // ---------- guest accounts ----------
-  // An account is optional: { id, email, firstName, lastName, phone, country, salt, hash, createdAt }.
+  // An account is optional: { id, email, firstName, lastName, phone, country, createdAt } plus either
+  // salt and hash (email and password) or provider ('google' or 'facebook').
   // A booking belongs to an account through b.accountId. Bookings are never matched by email
   // alone, because this demo can't check that someone owns the address they register with.
   // The password is hashed, but anyone with access to this browser can read the demo's data:
@@ -466,10 +467,34 @@ const HC = (() => {
     return a;
   }
 
+  // Demo only: nothing here contacts Google or Facebook. Real sign-in replaces demoSocialSignIn with
+  // the provider's own flow, checked on a server.
+  const PROVIDERS = { google: 'Google', facebook: 'Facebook' };
+  const socialAccounts = (db, provider) => db.accounts.filter((a) => a.provider === provider);
+
+  /**
+   * Sign in as someone the provider would vouch for, creating the account the first time.
+   * Throws with code 'exists' if the email's account signs in another way: accounts are never
+   * joined by email alone.
+   */
+  function demoSocialSignIn(provider, { email, firstName, lastName }) {
+    const db = load();
+    let a = accountByEmail(db, email);
+    if (a && a.provider !== provider) throw Object.assign(new Error('That email has an account with another way to sign in.'), { code: 'exists' });
+    if (!a) {
+      // Providers share a name and email, not a phone number or country
+      a = { id: uid('a'), email: normEmail(email), firstName, lastName, phone: '', country: '', provider, createdAt: new Date().toISOString() };
+      db.accounts.push(a);
+      save(db);
+    }
+    localStorage.setItem(SESSION_KEY, a.id);
+    return a;
+  }
+
   /** Returns the account, or null if the email or password is wrong. */
   async function signIn(email, password) {
     const a = accountByEmail(load(), email);
-    if (!a || await hashPassword(password, a.salt) !== a.hash) return null;
+    if (!a?.hash || await hashPassword(password, a.salt) !== a.hash) return null;
     localStorage.setItem(SESSION_KEY, a.id);
     return a;
   }
@@ -524,7 +549,7 @@ const HC = (() => {
     carName, carsIn, setVehicles, checkInCars, undoCarCheckIn,
     extra, stayDates, extrasOn, extraFree, checkExtras, refitExtras, extraCost, extrasTotal, bookingTotal,
     upsertGuest, createBooking, setStatus, findBooking, anonymiseGuest, log,
-    SESSION_KEY, currentAccount, accountByEmail, accountBookings, register, signIn, signOut, claimBooking,
+    SESSION_KEY, currentAccount, accountByEmail, accountBookings, register, signIn, PROVIDERS, socialAccounts, demoSocialSignIn, signOut, claimBooking,
     toCSV, download,
   };
 })();
