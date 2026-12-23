@@ -4,7 +4,7 @@ A proof of concept for campsites, cabins and lodges. It handles **booking admin 
 
 | Demo | Who it's for | What it shows |
 |---|---|---|
-| `guest.html` | Visitors | Search by dates and party size; filter by stay type and amenities; pick from a list or an interactive site map; register the lead guest, party and vehicles with inline validation; get a reference and calendar file; look up, check in online or cancel; add extras such as hot tubs, kayaks and firewood; optionally create an account and sign in to have details filled in and see all bookings. |
+| `guest.html` | Visitors | Search by dates and party size; filter by stay type and amenities; pick from a list or an interactive site map; register the lead guest, party and vehicles with inline validation; get a reference and calendar file; look up, check in online or cancel; add extras such as hot tubs, kayaks and firewood; optionally sign in with Google, Facebook (both simulated) or email to have details filled in and see all bookings. |
 | `manager.html` | Campsite staff | Quick find (press `/`) for bookings, guests and number plates; today board with fast check-in, one car at a time for groups; tape-chart calendar with drag to move and undo; bookings list; visitor register with CSV export and erasure; sites and closures; extras with prices and stock; Plan & billing; settings. |
 | `admin.html` | The owners of Happy Campers | Every campsite in one place: visits, bookings across campsites, onboarding stages with a setup checklist, and statistics on growth, income and stays. Mostly sample figures, see below. |
 
@@ -15,6 +15,7 @@ A proof of concept for campsites, cabins and lodges. It handles **booking admin 
 - Sample data is generated relative to today, so the demo always looks live. Reset it from **Manager → Settings**.
 - Extras (**Manager → Extras**) are charged per night, per day on days the guest picks, or once per item. Stock is checked for each day, so a campsite can't hire out more than it has. Guests pay at the site. `js/extras.js` is the picker both halves share.
 - Guest accounts are optional. They live in the same `localStorage`, so an account works only in the browser it was made in. Passwords are salted and hashed (PBKDF2), but with no server this shows the flow and isn't real security. A booking joins an account when it's made signed in, or when the guest gives its reference. It is never matched by email alone, because the demo can't verify who owns an address.
+- **Continue with Google** and **Continue with Facebook** are simulated. They open a page on this site, marked as a demo, where you pick a made-up person. Nothing is sent to Google or Facebook, and the page must never ask for or imitate their credentials. An email that already has an account keeps its one way to sign in.
 - `js/pricing.js` is the subscription model: free for campsites that can hold up to 20 campers, then a flat R300 a month whatever the size or bookings. **Manager → Plan & billing** shows it for the open sites.
 - The owners' admin shows the demo campsite's real demo bookings next to made-up campsites (`js/platform.js`). `js/usage.js` counts visits, but only in the browser they're made in: there is no server to collect anyone else's. Counts hold no personal data. The page has no sign-in, so keep real prospects and private notes out of the code. Onboarding changes are saved in the browser they're made in.
 
@@ -37,7 +38,7 @@ GitHub Pages needs the repository to be public, or a paid GitHub plan for privat
 
 ## Moving past the POC
 
-`js/store.js` is the only file that touches storage. Swap its functions for calls to a real API (for example Supabase/Postgres with row-level security per campsite) and add staff sign-in, move guest sign-in to the server (with email verification and password reset), and the UI can stay as it is.
+`js/store.js` is the only file that touches storage. Swap its functions for calls to a real API (for example Supabase/Postgres with row-level security per campsite) and add staff sign-in, move guest sign-in to the server (with email verification, password reset, and real Google and Facebook sign-in in place of `demoSocialSignIn`), and the UI can stay as it is.
 
 ## Campsite finder (find.html)
 

@@ -64,7 +64,7 @@
     if (e.key === HC.KEY) db = HC.load();
     if (e.key === HC.SESSION_KEY) { // signed in or out in another tab
       updateNav();
-      if (['#manage', '#account', '#register'].includes(location.hash)) route();
+      if (['#manage', '#account', '#register', '#google', '#facebook'].includes(location.hash)) route();
     }
   });
 
@@ -378,7 +378,8 @@
     const s = HC.site(db, state.siteId);
     const n = nightsSel();
     const a = me();
-    const pre = { country: 'South Africa', ...draft, ...a };
+    const filled = (o) => Object.fromEntries(Object.entries(o || {}).filter(([, v]) => v));
+    const pre = { country: 'South Africa', ...filled(draft), ...filled(a) }; // Google and Facebook accounts start without a phone
     const submitLabel = db.settings.requireApproval ? 'Request booking' : 'Confirm booking';
     app.innerHTML = `
       <div class="wrap">
@@ -387,8 +388,8 @@
         <form class="card" id="reg" novalidate>
           <h1>Who's booking?</h1>
           <p class="muted">Just the lead guest for now. You can add your party, number plate and arrival time after booking.</p>
-          ${a ? `<div class="account-strip"><span>Signed in as <strong>${esc(HC.guestName(a))}</strong>. We've filled in your details.</span></div>`
-            : `<div class="account-strip"><span><strong>Have an account?</strong> Sign in and we'll fill this in for you.</span>
+          ${a ? `<div class="account-strip"><span>Signed in as <strong>${esc(HC.guestName(a))}</strong>. ${a.phone ? "We've filled in your details." : "We've filled in your name and email. Add your mobile number and we'll remember it."}</span></div>`
+            : `<div class="account-strip"><span><strong>Have an account?</strong> Sign in with Google, Facebook or email and we'll fill this in for you.</span>
               <span class="actions"><button class="btn small" type="button" data-auth="#account">Sign in</button><button class="btn small secondary" type="button" data-auth="#register">Create an account</button></span></div>`}
           <div id="regErr" role="alert"></div>
           <div class="row">
@@ -489,6 +490,8 @@
       firstName: val('firstName'), lastName: val('lastName'), email: val('email'), phone: val('phone'),
       country: val('country'), marketingConsent: f.marketingConsent.checked,
     });
+    const acc = me();
+    if (acc) ['phone', 'country'].forEach((k) => { if (!acc[k]) acc[k] = val(k); });
     try {
       const b = HC.createBooking(db, {
         siteId: state.siteId, guestId: g.id, arrive: state.arrive, depart: state.depart,
@@ -629,6 +632,22 @@
         <button class="btn small secondary" type="button" data-showpw aria-pressed="false" aria-label="Show password">Show</button></div>
       <div class="field-err hidden" id="password-err"></div>${isNew ? `<div class="hint" id="password-hint">At least ${MIN_PASSWORD} characters.</div>` : ''}</div>`;
 
+  // The person each demo button signs in as when we don't have their details from a booking
+  const DEMO_PEOPLE = {
+    google: { firstName: 'Lerato', lastName: 'Demo', email: 'lerato.google@example.com' },
+    facebook: { firstName: 'Pieter', lastName: 'Demo', email: 'pieter.facebook@example.com' },
+  };
+  const PROVIDER_LOGOS = {
+    google: '<svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59A14.5 14.5 0 0 1 9.77 24c0-1.6.27-3.14.76-4.59l-7.98-6.19A23.9 23.9 0 0 0 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>',
+    facebook: '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="#1877F2" d="M24 12a12 12 0 1 0-13.88 11.85v-8.38H7.08V12h3.04V9.36c0-3 1.79-4.67 4.53-4.67 1.31 0 2.69.24 2.69.24v2.95h-1.51c-1.49 0-1.96.93-1.96 1.87V12h3.33l-.53 3.47h-2.8v8.38A12 12 0 0 0 24 12z"/></svg>',
+  };
+  const socialButtons = () => `
+    <div class="social">${Object.entries(HC.PROVIDERS).map(([k, name]) => `<a class="btn secondary" href="#${k}">${PROVIDER_LOGOS[k]}Continue with ${name}</a>`).join('')}</div>
+    <div class="or">or use your email</div>`;
+  /** How the account behind this email signs in, as a sentence, for people who try another way. */
+  const howTheySignIn = (a) => (a.provider ? `That email's account signs in with ${HC.PROVIDERS[a.provider]}. Use the ${HC.PROVIDERS[a.provider]} button instead.`
+    : 'That email\'s account uses a password. Sign in with your email instead.');
+
   /** Wire up a form with a password: show button, error clearing, and one submit at a time. */
   function bindAuth(form, onSubmit) {
     form.querySelector('[data-showpw]').addEventListener('click', (e) => {
@@ -669,6 +688,46 @@
 
   const authIntro = () => (bookingWaits ? `<p><a href="#book">← Back to your booking</a></p>` : '');
 
+  /**
+   * Stands in for the provider's own page. It must stay plainly a demo: it never asks for
+   * credentials and doesn't look like Google or Facebook.
+   */
+  function renderSocial(provider) {
+    setTab('account');
+    const name = HC.PROVIDERS[provider];
+    const b = claimId && db.bookings.find((x) => x.id === claimId);
+    const typed = b ? HC.guest(db, b.guestId) : draft;
+    const taken = typed?.email && HC.accountByEmail(db, typed.email);
+    let people = HC.socialAccounts(db, provider);
+    if (b) people = people.filter((p) => p.email === typed.email); // the booking can only join an account with its email
+    if (!taken && typed?.firstName && typed.lastName && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(typed.email)) people = [typed, ...people];
+    if (!b && !HC.accountByEmail(db, DEMO_PEOPLE[provider].email)) people = [...people, DEMO_PEOPLE[provider]];
+    app.innerHTML = `
+      <div class="wrap"><div class="narrow">
+        <p><a href="#account">← Other ways to sign in</a></p>
+        <div class="card">
+          <h1>${name} sign-in (demo)</h1>
+          <div class="alert info">This is a stand-in. The demo doesn't contact ${name}, and you should never type a ${name} password here. On the real site, ${name}'s own page opens at this point.</div>
+          <div id="socialErr" role="alert">${people.length ? '' : `<div class="alert error">${esc(howTheySignIn(taken))}</div>`}</div>
+          ${people.length ? `<p>Choose who to sign in as. ${name} would share only their name and email.</p>` : ''}
+          ${people.map((p, i) => `<div class="list-item"><div><strong>${esc(HC.guestName(p))}</strong><br><span class="muted small">${esc(p.email)}</span></div>
+            <button class="btn small" type="button" data-person="${i}" aria-label="Continue as ${esc(HC.guestName(p))}">Continue</button></div>`).join('')}
+        </div>
+      </div></div>`;
+    app.querySelectorAll('[data-person]').forEach((btn) => btn.addEventListener('click', () => {
+      const p = people[btn.dataset.person];
+      try { HC.demoSocialSignIn(provider, p); }
+      catch (ex) { // the account was made in another tab since this page opened
+        if (ex.code !== 'exists') throw ex;
+        db = HC.load();
+        document.getElementById('socialErr').innerHTML = `<div class="alert error">${esc(howTheySignIn(HC.accountByEmail(db, p.email)))}</div>`;
+        return;
+      }
+      afterAuth();
+    }));
+    window.scrollTo(0, 0);
+  }
+
   function renderSignIn() {
     setTab('account');
     const b = claimId && db.bookings.find((x) => x.id === claimId);
@@ -678,6 +737,7 @@
         <div class="card">
           <h1>Sign in</h1>
           <p class="muted">${b ? `Sign in to add booking ${esc(b.ref)} to your account.` : 'See your bookings and book without typing your details again.'}</p>
+          ${socialButtons()}
           <form id="signin" novalidate>
             <div data-autherr role="alert"></div>
             ${fld('email', 'Email', { type: 'email', autocomplete: 'username', value: (b ? HC.guest(db, b.guestId).email : draft?.email) || '' })}
@@ -695,7 +755,8 @@
       if (!f.password.value) errs.push([f.password, 'Enter your password.']);
       if (showErrors(errs)) return;
       if (await HC.signIn(f.email.value, f.password.value)) return afterAuth();
-      f.querySelector('[data-autherr]').innerHTML = '<div class="alert error">That email and password don\'t match an account. Check both and try again.</div>';
+      const other = HC.accountByEmail(HC.load(), f.email.value);
+      f.querySelector('[data-autherr]').innerHTML = `<div class="alert error">${other?.provider ? howTheySignIn(other) : "That email and password don't match an account. Check both and try again."}</div>`;
       f.password.value = '';
       f.password.focus();
     });
@@ -710,6 +771,7 @@
         <div class="card">
           <h1>Create an account</h1>
           <p class="muted">Save your details once, and keep all your bookings in one place.</p>
+          ${socialButtons()}
           <form id="create" novalidate>
             <div data-autherr role="alert"></div>
             <div class="row">
@@ -736,7 +798,8 @@
         await HC.register({ firstName: val('firstName'), lastName: val('lastName'), email: val('email'), phone: val('phone'), country: val('country'), password: f.password.value });
       } catch (ex) {
         if (ex.code !== 'exists') throw ex;
-        setErr(f.email, 'There is already an account with that email. Sign in instead.');
+        const other = HC.accountByEmail(HC.load(), f.email.value);
+        setErr(f.email, other?.provider ? howTheySignIn(other) : 'There is already an account with that email. Sign in instead.');
         f.email.focus();
         return;
       }
@@ -752,17 +815,20 @@
         <span class="actions"><button class="btn small" type="button" id="claim">Sign in</button></span></div>`;
     }
     return `<details class="change" style="margin-top:var(--s4)"><summary class="btn secondary">Save this to an account</summary>
-      <form id="quick" novalidate style="margin-top:var(--s4);max-width:420px">
-        <p class="muted">Pick a password and we'll keep this booking and your details for next time.</p>
+      <div style="margin-top:var(--s4);max-width:420px">
+      <p class="muted">We'll keep this booking and your details for next time.</p>
+      ${socialButtons()}
+      <form id="quick" novalidate>
         <div data-autherr role="alert"></div>
         ${fld('email', 'Email', { type: 'email', autocomplete: 'username', value: g.email, readonly: true })}
         ${passwordField(true)}
         <button class="btn" type="submit">Create account</button>
         ${demoNote}
-      </form></details>`;
+      </form></div></details>`;
   }
   function bindSaveAccount(b, g) {
     document.getElementById('claim')?.addEventListener('click', () => { claimId = b.id; location.hash = '#account'; });
+    document.querySelectorAll('#saveAccount .social a').forEach((link) => link.addEventListener('click', () => { claimId = b.id; }));
     const f = document.getElementById('quick');
     if (!f) return;
     bindAuth(f, async () => {
@@ -794,7 +860,7 @@
               ${fld('firstName', 'First name', { autocomplete: 'given-name', value: a.firstName })}
               ${fld('lastName', 'Last name', { autocomplete: 'family-name', value: a.lastName })}
             </div>
-            ${fld('email', 'Email', { type: 'email', value: a.email, readonly: true, hint: "You sign in with this, so it can't be changed here." })}
+            ${fld('email', 'Email', { type: 'email', value: a.email, readonly: true, hint: a.provider ? `You sign in with ${HC.PROVIDERS[a.provider]}, which gave us this email.` : "You sign in with this, so it can't be changed here." })}
             <div class="row">
               ${fld('phone', 'Mobile', { type: 'tel', autocomplete: 'tel', value: a.phone })}
               ${fld('country', 'Country', { autocomplete: 'country-name', value: a.country })}
@@ -1014,11 +1080,13 @@
 
   function route() {
     const h = location.hash;
-    HC_USAGE.page({ '#manage': 'manage', '#account': 'account', '#register': 'account' }[h] || 'book');
+    HC_USAGE.page({ '#manage': 'manage', '#account': 'account', '#register': 'account', '#google': 'account', '#facebook': 'account' }[h] || 'book');
     HC_USAGE.step('guest');
-    if (h === '#account' || h === '#register') {
+    const provider = Object.keys(HC.PROVIDERS).find((k) => h === `#${k}`);
+    if (h === '#account' || h === '#register' || provider) {
       db = HC.load();
       if (me()) return renderAccount();
+      if (provider) return renderSocial(provider);
       return h === '#account' ? renderSignIn() : renderCreateAccount();
     }
     claimId = null;
