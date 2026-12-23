@@ -15,7 +15,7 @@ A proof of concept for campsites, cabins and lodges. It handles **booking admin 
 - Sample data is generated relative to today, so the demo always looks live. Reset it from **Manager → Settings**.
 - Extras (**Manager → Extras**) are charged per night, per day on days the guest picks, or once per item. Stock is checked for each day, so a campsite can't hire out more than it has. Guests pay at the site. `js/extras.js` is the picker both halves share.
 - Guest accounts are optional. They live in the same `localStorage`, so an account works only in the browser it was made in. Passwords are salted and hashed (PBKDF2), but with no server this shows the flow and isn't real security. A booking joins an account when it's made signed in, or when the guest gives its reference. It is never matched by email alone, because the demo can't verify who owns an address.
-- `js/pricing.js` is the subscription model: billed on the campsite's maximum occupancy, free up to 15 heads, then R1 per head per month for every head. **Manager → Plan & billing** shows it for the open sites.
+- `js/pricing.js` is the subscription model: free for campsites that can hold up to 20 campers, then a flat R300 a month whatever the size or bookings. **Manager → Plan & billing** shows it for the open sites.
 - The owners' admin shows the demo campsite's real demo bookings next to made-up campsites (`js/platform.js`). `js/usage.js` counts visits, but only in the browser they're made in: there is no server to collect anyone else's. Counts hold no personal data. The page has no sign-in, so keep real prospects and private notes out of the code. Onboarding changes are saved in the browser they're made in.
 
 ## Design
