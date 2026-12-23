@@ -386,27 +386,27 @@
       });
       const units = Object.values(groups).sort((a, b) => a.name.localeCompare(b.name));
       const campsite = { units };
-      const heads = P.maxOccupancy(campsite);
+      const campers = P.maxOccupancy(campsite);
+      const fee = P.monthlyFee(campers);
       const now = new Date();
-      const st = P.statement(campsite, now.getFullYear(), now.getMonth() + 1);
       const closed = db.sites.length - open.length;
       app.innerHTML = `
         <h1>Plan & billing</h1>
-        <div class="alert info">This is what the campsite pays to use Happy Campers, not guest payments. It's based on how many people the site can hold. Up to ${P.FREE_HEADS} heads is free. Above that, every head is charged at ${P.formatZAR(P.RATE_ZAR)} a month.</div>
+        <div class="alert info">This is what the campsite pays to use Happy Campers, not guest payments. Campsites that can hold up to ${P.FREE_CAMPERS} campers use it free. Larger ones pay a flat ${P.formatZAR(P.FEE_ZAR)} a month, however full they are.</div>
         <div class="kpis">
-          <div class="kpi"><div class="n">${heads}</div><div class="l">Maximum occupancy (heads)</div></div>
-          <div class="kpi"><div class="n">${P.formatZAR(st.fee)}</div><div class="l">Fee for ${now.toLocaleDateString(undefined, { month: 'long' })}</div></div>
-          <div class="kpi"><div class="n">${P.formatZAR(P.monthlyFee(P.FREE_HEADS + 1))}</div><div class="l">Fee at ${P.FREE_HEADS + 1} heads, for comparison</div></div>
+          <div class="kpi"><div class="n">${campers}</div><div class="l">Maximum campers</div></div>
+          <div class="kpi"><div class="n">${P.formatZAR(fee)}</div><div class="l">Fee for ${now.toLocaleDateString(undefined, { month: 'long' })}</div></div>
+          <div class="kpi"><div class="n">${P.formatZAR(fee * 12)}</div><div class="l">Fee for a full year</div></div>
         </div>
         <div class="card table-wrap" style="margin-top:1rem">
           <h3>Capacity by unit</h3>
           <table>
-            <thead><tr><th>Unit</th><th>Count</th><th>Sleeps each</th><th>Heads</th></tr></thead>
+            <thead><tr><th>Unit</th><th>Count</th><th>Sleeps each</th><th>Campers</th></tr></thead>
             <tbody>${units.map((u) => `<tr><td>${esc(u.name)}</td><td>${u.count}</td><td>${u.maxPeople}</td><td>${u.count * u.maxPeople}</td></tr>`).join('')}
-              <tr><td><strong>Total</strong></td><td><strong>${open.length}</strong></td><td></td><td><strong>${heads}</strong></td></tr></tbody>
+              <tr><td><strong>Total</strong></td><td><strong>${open.length}</strong></td><td></td><td><strong>${campers}</strong></td></tr></tbody>
           </table>
         </div>
-        <p class="muted small">${closed ? `${closed} site(s) closed for maintenance are not counted. ` : ''}Change a site's capacity or status under Sites & units and this updates. Statement action this month: ${esc(st.action)}.</p>`;
+        <p class="muted small">${closed ? `${closed} site(s) closed for maintenance are not counted. ` : ''}Change a site's capacity or status under Sites & units and this updates.</p>`;
     },
 
     settings() {

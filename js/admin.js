@@ -227,7 +227,7 @@
         <div class="card"><h2 class="h3">Campsites using Happy Campers</h2>
           <div class="table-wrap"><table><thead><tr><th>Campsite</th><th>Region</th><th>Stage</th><th class="r">Max occupancy</th><th class="r">Bookings made</th><th>Last booking made</th><th class="r">Pays a month</th></tr></thead>
           <tbody>${running.map((c) => `<tr><td><button class="linklike" data-camp="${c.id}">${esc(c.name)}</button></td><td>${esc(c.region)}</td><td>${stageBadge(c)}</td><td class="r">${num(c.heads)}</td><td class="r">${num(count[c.id] || 0)}</td><td>${lastMade(c) ? short(lastMade(c)) : '<span class="muted">None yet</span>'}</td><td class="r">${c.stage === 'live' ? (fee(c) ? rand(fee(c)) : 'Free') : '<span class="muted">Pilot</span>'}</td></tr>`).join('')}</tbody></table></div>
-          <p class="muted small">Campsites with up to ${pricing.FREE_HEADS} heads are free. Above that they pay R${pricing.RATE_ZAR} a month for every head.</p>
+          <p class="muted small">Campsites that can hold up to ${pricing.FREE_CAMPERS} campers are free. Larger ones pay a flat ${rand(pricing.FEE_ZAR)} a month.</p>
         </div>`;
     },
 
@@ -327,7 +327,7 @@
         <div class="spread"><h1>Onboarding</h1><button class="btn" id="addCamp">+ Add campsite</button></div>
         <div class="demo-note"><strong>Sample campsites.</strong> You can add and change campsites here, but it’s saved in this browser only, so another person or device won’t see it.</div>
         <div class="kpis">
-          ${kpi(waiting.length, 'Being onboarded', `${num(sum(waiting, (c) => c.heads))} heads in total`)}
+          ${kpi(waiting.length, 'Being onboarded', `room for ${num(sum(waiting, (c) => c.heads))} campers`)}
           ${kpi(waiting.filter((c) => P.daysInStage(c) > 14).length, 'Stuck for over 14 days')}
           ${kpi(counts.pilot || 0, 'On a free pilot')}
           ${kpi(avg === null ? 'n/a' : `${avg}<span class="unit"> days</span>`, 'First contact to live, on average')}
@@ -336,7 +336,7 @@
           <div class="type-tabs" role="group" aria-label="Stage">${[['all', 'All'], ...Object.entries(P.STAGES)].map(([k, l]) => `<button class="tab" data-stage="${k}" aria-pressed="${stageTab === k}">${l} ${k === 'all' ? camps.length : counts[k] || 0}</button>`).join('')}</div>
           <div class="table-wrap"><table><thead><tr><th>Campsite</th><th>Stage</th><th class="r">Days in stage</th><th>Setup</th><th>Next step</th><th>Assigned to</th></tr></thead>
           <tbody>${list.map((c) => `<tr>
-            <td><button class="linklike" data-camp="${c.id}">${esc(c.name)}</button><br><span class="muted small nowrap">${esc(c.region)}${c.region ? ' · ' : ''}${plural(c.heads, 'head')}</span></td>
+            <td><button class="linklike" data-camp="${c.id}">${esc(c.name)}</button><br><span class="muted small nowrap">${esc(c.region)}${c.region ? ' · ' : ''}${plural(c.heads, 'camper')}</span></td>
             <td>${c.own ? stageBadge(c) : `<select class="stage-pick" data-move="${c.id}" aria-label="Stage for ${esc(c.name)}">${Object.entries(P.STAGES).map(([k, l]) => `<option value="${k}" ${c.stage === k ? 'selected' : ''}>${l}</option>`).join('')}</select>`}</td>
             <td class="r">${P.daysInStage(c)}${P.onboarding(c) && P.daysInStage(c) > 14 ? '<br><span class="badge pending">Stuck</span>' : ''}</td>
             <td><span class="setup"><span class="week-bar"><i style="width:${(c.done.length / total) * 100}%"></i></span> ${c.done.length} of ${total}</span></td>
@@ -384,7 +384,7 @@
         <h2>The business</h2>
         <div class="kpis">
           ${kpi(live().filter(fee).length, 'Paying campsites', `${plural(live().filter((c) => !fee(c)).length, 'more is', 'more are')} live on the free tier`)}
-          ${kpi(num(sum(running, (c) => c.heads)), 'Heads on Happy Campers', 'Live and pilot campsites')}
+          ${kpi(num(sum(running, (c) => c.heads)), 'Maximum campers', 'Across live and pilot campsites')}
           ${kpi(rand(income), 'Income a month', `${rand(income * 12)} a year at this level`)}
           ${kpi(rand(sum(camps.filter((c) => c.stage === 'pilot'), fee)), 'More a month if every pilot goes live')}
         </div>
