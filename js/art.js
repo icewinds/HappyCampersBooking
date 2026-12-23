@@ -122,8 +122,8 @@ const HC_ART = (() => {
     <g fill="#9fc09a">${[[40, 300], [80, 420], [30, 220], [260, 440], [330, 130], [600, 110], [700, 160], [760, 260]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="26"/><circle cx="${x + 22}" cy="${y + 10}" r="18"/>`).join('')}</g>
     <path d="M360 0 V110 H700 M360 110 V470 M360 260 H660" stroke="#f6f1df" stroke-width="18" fill="none" stroke-linecap="round"/>
     <path d="M360 0 V110 H700 M360 110 V470 M360 260 H660" stroke="#e2dccb" stroke-width="2" fill="none" stroke-dasharray="8 10"/>
-    <g><rect x="380" y="66" width="70" height="30" rx="4" fill="#1B4332"/><text x="415" y="86" text-anchor="middle" font-size="12" font-weight="700" fill="#fff" font-family="Public Sans, sans-serif">Reception</text></g>
-    <g><rect x="250" y="168" width="64" height="26" rx="4" fill="#fff" stroke="#7f8b85"/><text x="282" y="186" text-anchor="middle" font-size="12" fill="#2c3a33" font-family="Public Sans, sans-serif">Showers</text></g>
+    <g><rect x="380" y="66" width="70" height="30" rx="4" fill="#1B4332"/><text x="415" y="86" text-anchor="middle" font-size="12" font-weight="600" fill="#fff" font-family="IBM Plex Sans, sans-serif">Reception</text></g>
+    <g><rect x="250" y="168" width="64" height="26" rx="4" fill="#fff" stroke="#7f8b85"/><text x="282" y="186" text-anchor="middle" font-size="12" fill="#2c3a33" font-family="IBM Plex Sans, sans-serif">Showers</text></g>
     <text class="label" x="120" y="74">River</text><text class="label" x="600" y="460">Lake</text>
     <text class="label" x="366" y="24" font-size="12">Gate</text>`;
 

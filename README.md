@@ -20,7 +20,7 @@ A proof of concept for campsites, cabins and lodges. It handles **booking admin 
 
 ## Design
 
-Type is Bricolage Grotesque (display) and Public Sans (text). Colours are pine, ember for the main action, and lake for confirmed bookings, on cool neutrals. Pages were checked with the [Impeccable](https://impeccable.style) detector (`npx impeccable detect http://localhost:8000/manager.html`).
+Type is IBM Plex Sans throughout, on a 14px base (15px on phones). Colours are pine, ember for the main action, and lake for confirmed bookings, on cool neutrals. Pages were checked with the [Impeccable](https://impeccable.style) detector (`npx impeccable detect http://localhost:8000/manager.html`).
 
 ## Run locally
 
