@@ -1,4 +1,4 @@
-# Happy Campers · Campsite Booking & Management (POC)
+# Campelo · Campsite Booking & Management (POC)
 
 A proof of concept for campsites, cabins and lodges. It handles **booking admin and visitor registration only**. Payments stay with whatever the campsite already uses.
 
@@ -6,7 +6,7 @@ A proof of concept for campsites, cabins and lodges. It handles **booking admin 
 |---|---|---|
 | `guest.html` | Visitors | Search by dates and party size; filter by stay type and amenities; pick from a list or an interactive site map; register the lead guest, party and vehicles with inline validation; get a reference and calendar file; look up, check in online or cancel; add extras such as hot tubs, kayaks and firewood; optionally sign in with Google, Facebook (both simulated) or email to have details filled in and see all bookings. |
 | `manager.html` | Campsite staff | Quick find (press `/`) for bookings, guests and number plates; today board with fast check-in, one car at a time for groups; tape-chart calendar with drag to move and undo; bookings list; visitor register with CSV export and erasure; sites and closures; extras with prices and stock; Plan & billing; settings. |
-| `admin.html` | The owners of Happy Campers | Every campsite in one place: visits, bookings across campsites, onboarding stages with a setup checklist, and statistics on growth, income and stays. Mostly sample figures, see below. |
+| `admin.html` | The owners of Campelo | Every campsite in one place: visits, bookings across campsites, onboarding stages with a setup checklist, and statistics on growth, income and stays. Mostly sample figures, see below. |
 
 ## How it works
 
@@ -21,7 +21,13 @@ A proof of concept for campsites, cabins and lodges. It handles **booking admin 
 
 ## Design
 
-Type is IBM Plex Sans throughout, on a 14px base (15px on phones). Colours are pine, ember for the main action, and lake for confirmed bookings, on cool neutrals. Pages were checked with the [Impeccable](https://impeccable.style) detector (`npx impeccable detect http://localhost:8000/manager.html`).
+The look follows the Campelo brand guidelines (draft 1, December 2026). Forest leads and orange acts, with gold for highlights and lake for links and confirmed bookings, on canvas cream. Type is IBM Plex Sans throughout, on a 14px base (15px on phones), bold for headlines.
+
+The logo is a tick that turns into a tent. `HC_ART.logo()` in `js/art.js` draws the two versions the site uses, and `assets/` holds them as files with the browser icon. On forest, use the gold and cream version. Never recolour, tilt or stretch it. In pictures, the mark is the tent.
+
+The demo campsite is called Small Field Camp and is made up. Code names (`HC`, `happy-campers-*` storage keys) and the repository keep the old product name, so saved demo data and links still work.
+
+Pages were checked with the [Impeccable](https://impeccable.style) detector (`npx impeccable detect http://localhost:8000/manager.html`).
 
 ## Run locally
 

@@ -1,4 +1,4 @@
-/* Owners' admin: every campsite on Happy Campers, for the people who run it. */
+/* Owners' admin: every campsite on Campelo, for the people who run it. */
 (async () => {
   const app = document.getElementById('app');
   const { esc } = HC;
@@ -33,8 +33,9 @@
   const stageBadge = (c) => `<span class="badge stage-${c.stage}">${P.STAGES[c.stage]}</span>`;
   const statusBadge = (s) => `<span class="badge ${s}">${HC.STATUS[s]}</span>`;
 
-  document.getElementById('logo').innerHTML = HC_ART.logo(26);
+  document.getElementById('logo').innerHTML = HC_ART.logo();
   HC_ART.mobileNav();
+  HC_ART.navIcons();
 
   function toast(msg) {
     document.querySelector('.toast')?.remove();
@@ -224,7 +225,7 @@
         <div class="card" style="margin-top:var(--s4)"><div class="panel-head"><h2 class="h3">Needs attention</h2><span class="n">${todo.length}</span></div>
           ${todo.map(([c, why]) => `<div class="list-item"><div><strong>${esc(c.name)}</strong> · ${why}${c.next ? `<br><span class="muted small">Next: ${esc(c.next)}</span>` : ''}</div><div class="actions"><button class="btn small secondary" data-camp="${c.id}" aria-label="Open ${esc(c.name)}">Open</button></div></div>`).join('') || '<div class="empty">Nothing is stuck and every campsite is taking bookings.</div>'}
         </div>
-        <div class="card"><h2 class="h3">Campsites using Happy Campers</h2>
+        <div class="card"><h2 class="h3">Campsites using Campelo</h2>
           <div class="table-wrap"><table><thead><tr><th>Campsite</th><th>Region</th><th>Stage</th><th class="r">Max occupancy</th><th class="r">Bookings made</th><th>Last booking made</th><th class="r">Pays a month</th></tr></thead>
           <tbody>${running.map((c) => `<tr><td><button class="linklike" data-camp="${c.id}">${esc(c.name)}</button></td><td>${esc(c.region)}</td><td>${stageBadge(c)}</td><td class="r">${num(c.heads)}</td><td class="r">${num(count[c.id] || 0)}</td><td>${lastMade(c) ? short(lastMade(c)) : '<span class="muted">None yet</span>'}</td><td class="r">${c.stage === 'live' ? (fee(c) ? rand(fee(c)) : 'Free') : '<span class="muted">Pilot</span>'}</td></tr>`).join('')}</tbody></table></div>
           <p class="muted small">Campsites that can hold up to ${pricing.FREE_CAMPERS} campers are free. Larger ones pay a flat ${rand(pricing.FEE_ZAR)} a month.</p>
@@ -292,7 +293,7 @@
         <div class="card" style="margin-top:var(--s4)">
           <h2 class="h3">All bookings made in this period</h2>
           <div class="row">
-            <div><label for="fq">Reference</label><input id="fq" type="search" placeholder="HC-" value="${esc(filters.q)}"></div>
+            <div><label for="fq">Reference</label><input id="fq" type="search" placeholder="CP-" value="${esc(filters.q)}"></div>
             <div><label for="fc">Campsite</label><select id="fc"><option value="all">All campsites</option>${started.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select></div>
             <div><label for="fs">Status</label><select id="fs"><option value="all">Any status</option>${Object.entries(HC.STATUS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div>
             <div style="flex:0 0 auto;align-self:end"><button class="btn secondary" id="csv">Export ${num(list.length)} as CSV</button></div>
@@ -389,7 +390,7 @@
           ${kpi(rand(sum(camps.filter((c) => c.stage === 'pilot'), fee)), 'More a month if every pilot goes live')}
         </div>
         <div class="grid grid-2 admin-grid">
-          <div class="card"><h2 class="h3">Campsites using Happy Campers</h2>${chart(months.map((m) => ({ ...m, value: camps.filter((c) => P.wasRunning(c, m.day)).length })), { unit: 'campsites', name: 'Campsites' })}</div>
+          <div class="card"><h2 class="h3">Campsites using Campelo</h2>${chart(months.map((m) => ({ ...m, value: camps.filter((c) => P.wasRunning(c, m.day)).length })), { unit: 'campsites', name: 'Campsites' })}</div>
           <div class="card"><h2 class="h3">Income a month</h2>${chart(months.map((m) => ({ ...m, value: sum(camps.filter((c) => P.wasLive(c, m.day)), fee) })), { fmt: rand, name: 'Income a month' })}<p class="muted small">From campsites live at the end of each month, at the size they are today.</p></div>
         </div>
         <div class="spread" style="margin-top:var(--s6)"><h2 style="margin:0">Bookings made in the last ${PERIODS[period]}</h2>${periodPicker()}</div>

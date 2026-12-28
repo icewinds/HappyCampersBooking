@@ -43,7 +43,7 @@
     document.body.appendChild(t);
     setTimeout(() => t.remove(), undo ? 6000 : 2600);
   }
-  document.getElementById('logo').innerHTML = HC_ART.logo(26);
+  document.getElementById('logo').innerHTML = HC_ART.logo();
   HC_ART.mobileNav();
 
   function refreshChrome() {
@@ -132,7 +132,7 @@
           <div class="card"><div class="panel-head"><h2 class="h3">Departures</h2><span class="n">${departures.length}</span></div>${departures.map((b) => row(b, isToday ? `<button class="btn small" data-act="checked_out" data-id="${b.id}">Check out</button>` : '')).join('') || `<div class="empty">Nobody is due to leave ${dayName.toLowerCase()}.</div>`}</div>
           ${db.extras.length ? `<div class="card"><div class="panel-head"><h2 class="h3">Extras to get ready</h2><span class="n">${needed.length}</span></div>
             ${needed.map(({ booking, line }) => `<div class="list-item compact"><span><strong>${line.qty} × ${esc(line.name)}</strong> · ${esc(s(booking).name)} · ${esc(HC.guestName(g(booking)))}${booking.status === 'pending' ? ` ${badge('pending')}` : ''}</span><button class="btn small secondary" data-open="${booking.id}">View</button></div>`).join('') || `<div class="empty">No extras to set up or hand out ${dayName.toLowerCase()}.</div>`}</div>` : ''}
-          <div class="card"><div class="panel-head"><h2 class="h3">Waiting for approval</h2><span class="n">${pending.length}</span></div>${pending.slice(0, 5).map((b) => row(b, `<button class="btn small" data-act="confirmed" data-id="${b.id}">Approve</button><button class="btn small danger" data-act="cancelled" data-id="${b.id}">Decline</button>`, { showDates: true })).join('') || '<div class="empty">Nothing to approve. Online bookings confirm automatically unless approval is switched on in Settings.</div>'}${pending.length > 5 ? `<p class="small"><a href="#bookings" id="allPending">See all ${pending.length} pending</a></p>` : ''}</div>
+          <div class="card"><div class="panel-head"><h2 class="h3">Waiting for approval</h2><span class="n">${pending.length}</span></div>${pending.slice(0, 5).map((b) => row(b, `<button class="btn small cta" data-act="confirmed" data-id="${b.id}">Approve</button><button class="btn small secondary" data-act="cancelled" data-id="${b.id}">Decline</button>`, { showDates: true })).join('') || '<div class="empty">Nothing to approve. Online bookings confirm automatically unless approval is switched on in Settings.</div>'}${pending.length > 5 ? `<p class="small"><a href="#bookings" id="allPending">See all ${pending.length} pending</a></p>` : ''}</div>
           <div class="card"><div class="panel-head"><h2 class="h3">On site now</h2><span class="n">${inHouse.length}</span></div>
             ${inHouse.map((b) => `<div class="list-item compact"><span><strong>${esc(s(b).name)}</strong> · ${esc(HC.guestName(g(b)))}</span>${carsLeft(b) ? `<button class="btn small secondary nowrap" data-open="${b.id}">${plural(carsLeft(b), 'car')} to come</button>` : ''}<span class="muted small nowrap">leaves ${b.depart === HC.today() ? 'today' : HC.pretty(b.depart, { weekday: 'short' }) + ' ' + HC.parse(b.depart).getDate()}</span></div>`).join('') || '<div class="empty">Nobody is checked in.</div>'}
           </div>
@@ -367,7 +367,7 @@
             }).join('')}</tbody>
           </table>
         </div>` : '<div class="card empty">No extras yet. Add one and guests can choose it when they book.</div>'}
-        <p class="muted small">Guests pay you for extras at the site. They don't change your Happy Campers fee.</p>`;
+        <p class="muted small">Guests pay you for extras at the site. They don't change your Campelo fee.</p>`;
       document.getElementById('addExtra').onclick = () => extraForm();
       app.querySelectorAll('[data-extra]').forEach((tr) => tr.addEventListener('click', () => extraForm(HC.extra(db, tr.dataset.extra))));
     },
@@ -392,7 +392,7 @@
       const closed = db.sites.length - open.length;
       app.innerHTML = `
         <h1>Plan & billing</h1>
-        <div class="alert info">This is what the campsite pays to use Happy Campers, not guest payments. Campsites that can hold up to ${P.FREE_CAMPERS} campers use it free. Larger ones pay a flat ${P.formatZAR(P.FEE_ZAR)} a month, however full they are.</div>
+        <div class="alert info">This is what the campsite pays to use Campelo, not guest payments. Campsites that can hold up to ${P.FREE_CAMPERS} campers use it free. Larger ones pay a flat ${P.formatZAR(P.FEE_ZAR)} a month, however full they are.</div>
         <div class="kpis">
           <div class="kpi"><div class="n">${campers}</div><div class="l">Maximum campers</div></div>
           <div class="kpi"><div class="n">${P.formatZAR(fee)}</div><div class="l">Fee for ${now.toLocaleDateString(undefined, { month: 'long' })}</div></div>
@@ -456,7 +456,7 @@
         e.preventDefault();
         const f = e.target;
         Object.assign(db.settings, {
-          name: f.name.value.trim() || 'Happy Campers', tagline: f.tagline.value.trim(),
+          name: f.name.value.trim() || 'Campelo', tagline: f.tagline.value.trim(),
           checkInTime: f.checkInTime.value, checkOutTime: f.checkOutTime.value,
           maxNights: Math.max(1, +f.maxNights.value || 14), retentionMonths: Math.max(1, +f.retentionMonths.value || 24),
           currency: f.currency.value.trim() || 'R', houseRules: f.houseRules.value.trim(), requireApproval: f.requireApproval.checked,
@@ -465,7 +465,7 @@
         });
         commit('Settings saved');
       });
-      document.getElementById('backup').onclick = () => HC.download(`happy-campers-${HC.today()}.json`, JSON.stringify(db, null, 2), 'application/json');
+      document.getElementById('backup').onclick = () => HC.download(`campelo-${HC.today()}.json`, JSON.stringify(db, null, 2), 'application/json');
       document.getElementById('reset').onclick = (e) => {
         if (!e.target.dataset.armed) { e.target.dataset.armed = '1'; e.target.textContent = 'Click again to wipe and reset'; return; }
         db = HC.reset(); commit('Demo data reset');
@@ -474,6 +474,7 @@
   };
   // Billing nav entry is added here so the HTML stays simple.
   document.querySelector('[data-view="settings"]').insertAdjacentHTML('beforebegin', '<a href="#billing" data-view="billing">Plan & billing</a>');
+  HC_ART.navIcons();
 
   // ---------- calendar drag to move ----------
   function bindDrag() {
@@ -671,7 +672,7 @@
         <dt>Stay</dt><dd>${HC.pretty(b.arrive)} → ${HC.pretty(b.depart)} · ${plural(HC.nights(b.arrive, b.depart), 'night')}</dd>
         <dt>Party</dt><dd>${b.adults} adults, ${b.children} children${b.pets ? `, ${b.pets} pet(s)` : ''}${b.party.length ? `<br><span class="muted small">${b.party.map((p) => `${esc(p.name)}${p.age ? ` (${esc(p.age)})` : ''}`).join(', ')}</span>` : ''}</dd>
         <dt>Cars</dt><dd>${b.vehicles.length ? `${HC.carsIn(b)} of ${b.vehicles.length} arrived<div class="car-lines">${carRows(b)}</div>` : 'None'}</dd>
-        <dt>ETA</dt><dd>${esc(b.eta || 'Not given')}${b.onlineCheckIn ? ' · ✅ checked in online' : ''}</dd>
+        <dt>ETA</dt><dd>${esc(b.eta || 'Not given')}${b.onlineCheckIn ? ' · checked in online' : ''}</dd>
         <dt>Requests</dt><dd>${esc(b.requests || 'None')}</dd>
         <dt>Extras</dt><dd>${b.extras.map((l) => esc(HC_EXTRAS.label(l))).join('<br>') || 'None'}</dd>
         <dt>Source</dt><dd>${esc(b.source)} · booked ${new Date(b.createdAt).toLocaleDateString()}</dd>

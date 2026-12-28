@@ -1,5 +1,5 @@
 // Demo directory of real Western Cape campsites, used only to show how a
-// location search could work. None of these campsites has joined Happy Campers,
+// location search could work. None of these campsites has joined Campelo,
 // so the finder shows them as demo listings and never takes bookings for them.
 // Locations are approximate (town or farm area), good enough for a drive-time estimate.
 window.HC_DIRECTORY = (() => {

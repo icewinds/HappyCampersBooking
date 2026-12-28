@@ -1,4 +1,4 @@
-// Happy Campers subscription pricing: one flat fee per campsite.
+// Campelo subscription pricing: one flat fee per campsite.
 // The fee depends only on a campsite's maximum occupancy (how many people it can
 // hold), not on booked guests. Up to FREE_CAMPERS is free; above that every
 // campsite pays FEE_ZAR a month, billed in advance (decided by Jason, 2026-12-23).
