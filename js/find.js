@@ -3,7 +3,7 @@
   const { esc } = HC;
   const D = HC_DIRECTORY;
   const app = document.getElementById('app');
-  document.getElementById('logo').innerHTML = HC_ART.logo(30);
+  document.getElementById('logo').innerHTML = HC_ART.logo();
   HC_ART.mobileNav();
   const KEY = 'happy-campers-finder';
   const saved = (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } })();
@@ -36,8 +36,8 @@
     const o = origin();
     const hours = [0, 1, 2, 3, 4, 5, 6];
     app.innerHTML = `
-      <section class="guest-hero"><div class="inner">
-        <h1>Find a campsite near you</h1>
+      <section class="guest-hero">${HC_ART.hero()}<div class="inner">
+        <h1>Say hello to your next campsite</h1>
         <p>Choose where you're starting from and how far you're happy to drive.</p>
       </div></section>
       <div class="searchbar">
@@ -55,7 +55,7 @@
         </form>
       </div>
       <div class="wrap">
-        <p class="demo-note" role="note"><strong>Demo listings.</strong> These are real Western Cape campsites, shown only to demonstrate location search. They are not Happy Campers partners and can't be booked here. Ratings are from Google as of ${esc(D.asOf)}. Drive times are rough estimates.</p>
+        <p class="demo-note" role="note"><strong>Demo listings.</strong> These are real Western Cape campsites, shown only to demonstrate location search. They are not Campelo partners and can't be booked here. Ratings are from Google as of ${esc(D.asOf)}. Drive times are rough estimates.</p>
         <div id="locMsg" role="status" class="muted small"></div>
         <div id="list"></div>
       </div>`;
@@ -102,7 +102,7 @@
         <h2 class="h3">${esc(x.name)}</h2>
         <p class="muted">${esc(x.area)} · <span class="rating">${x.rating.toFixed(1)} on Google</span> (${x.reviews} reviews)</p>
         <div class="chips">${kinds}</div>
-        <div class="actions"><a class="btn secondary" href="${esc(x.maps)}" target="_blank" rel="noopener">View on Google Maps ↗</a><span class="muted small">Not on Happy Campers yet</span></div>
+        <div class="actions"><a class="btn secondary" href="${esc(x.maps)}" target="_blank" rel="noopener">View on Google Maps ↗</a><span class="muted small">Not on Campelo yet</span></div>
       </article>`;
   }
 

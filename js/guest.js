@@ -41,7 +41,7 @@
   const people = () => state.adults + state.children;
   const nightsSel = () => HC.nights(state.arrive, state.depart);
 
-  document.getElementById('logo').innerHTML = HC_ART.logo(28);
+  document.getElementById('logo').innerHTML = HC_ART.logo();
   document.getElementById('propName').textContent = db.settings.name;
   HC_ART.mobileNav();
 
@@ -50,7 +50,8 @@
     document.getElementById('foot').innerHTML = `
       <strong>${esc(st.name)}</strong> · ${esc(st.address)}<br>
       <a href="tel:${esc(st.phone.replace(/\s/g, ''))}">${esc(st.phone)}</a> · <a href="mailto:${esc(st.email)}">${esc(st.email)}</a> ·
-      Check in from ${esc(st.checkInTime)}, out by ${esc(st.checkOutTime)}`;
+      Check in from ${esc(st.checkInTime)}, out by ${esc(st.checkOutTime)}
+      <a class="by" href="index.html"><span>Bookings by</span>${HC_ART.logo('colour', 22)}</a>`;
   }
   renderFooter();
 
@@ -84,7 +85,7 @@
     db = HC.load();
     const st = db.settings;
     app.innerHTML = `
-      <section class="guest-hero"><div class="inner">
+      <section class="guest-hero">${HC_ART.hero()}<div class="inner">
         <h1>Stay at ${esc(st.name)}</h1>
         <p>${esc(st.tagline)}</p>
       </div></section>
@@ -575,8 +576,8 @@
   // ---------- confirmation ----------
   function ics(b, s) {
     const d = (x) => x.replace(/-/g, '');
-    return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Happy Campers//Demo//EN', 'BEGIN:VEVENT',
-      `UID:${b.ref}@happy-campers.demo`, `DTSTAMP:${new Date().toISOString().replace(/[-:]/g, '').slice(0, 15)}Z`,
+    return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Campelo//Demo//EN', 'BEGIN:VEVENT',
+      `UID:${b.ref}@campelo.demo`, `DTSTAMP:${new Date().toISOString().replace(/[-:]/g, '').slice(0, 15)}Z`,
       `DTSTART;VALUE=DATE:${d(b.arrive)}`, `DTEND;VALUE=DATE:${d(b.depart)}`,
       `SUMMARY:${db.settings.name}: ${s.name} (${b.ref})`,
       `DESCRIPTION:Check in from ${db.settings.checkInTime}. Check out by ${db.settings.checkOutTime}. ${db.settings.phone}`,
@@ -591,10 +592,10 @@
       <div class="wrap">
       ${steps(3, pending)}
       <div class="card" style="max-width:760px">
-        <h1>${pending ? `Request sent for ${esc(s.name)}` : `You're booked in, ${esc(g.firstName)}`}</h1>
+        <h1>${pending ? `Request sent for ${esc(s.name)}` : `Hello ${esc(g.firstName)}. ${esc(s.name)} is yours`}</h1>
         <p>${pending
           ? `${esc(db.settings.name)} will look at your request for ${HC.pretty(b.arrive)} to ${HC.pretty(b.depart)} and confirm by email, usually the same day. The site is held for you meanwhile.`
-          : `${esc(s.name)} is yours from ${HC.pretty(b.arrive)} to ${HC.pretty(b.depart)}.`}</p>
+          : `We'll see you on ${HC.pretty(b.arrive, { weekday: 'long', day: 'numeric', month: 'long' })}. You leave on ${HC.pretty(b.depart, { weekday: 'long', day: 'numeric', month: 'long' })}.`}</p>
         <p class="muted small" style="margin-bottom:var(--s1)">Booking reference</p>
         <div class="ref">${esc(b.ref)}</div>
         <dl class="kv" style="margin-top:var(--s5)">
@@ -913,7 +914,7 @@
           <h2 class="h3">Add an earlier booking</h2>
           <p class="muted small">Booked before you had an account? Enter the reference from your confirmation. It must be under ${esc(a.email)}.</p>
           ${msg}
-          <form id="find"><div class="field"><label for="ref">Booking reference</label><input id="ref" name="ref" required placeholder="HC-XXXXX" autocapitalize="characters"></div>
+          <form id="find"><div class="field"><label for="ref">Booking reference</label><input id="ref" name="ref" required placeholder="CP-XXXXX" autocapitalize="characters"></div>
             <button class="btn secondary" type="submit">Add booking</button></form>
         </div>
       </div></div>`;
@@ -942,7 +943,7 @@
         <p class="muted">Use the reference from your confirmation and the email you booked with.</p>
         ${msg}
         <form id="find">
-          <div class="field"><label for="ref">Booking reference</label><input id="ref" name="ref" required placeholder="HC-XXXXX" autocapitalize="characters" value="${esc(last?.ref || '')}"></div>
+          <div class="field"><label for="ref">Booking reference</label><input id="ref" name="ref" required placeholder="CP-XXXXX" autocapitalize="characters" value="${esc(last?.ref || '')}"></div>
           <div class="field"><label for="femail">Email</label><input id="femail" name="email" type="email" required autocomplete="email" value="${esc(last?.email || '')}"></div>
           <button class="btn" type="submit">Find booking</button>
         </form>

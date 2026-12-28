@@ -3,64 +3,106 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Happy Campers · Booking & Management demo</title>
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='16' fill='%23f2b38f'/><path d='M4 26 L16 7 L28 26 Z' fill='%231B4332'/><path d='M16 7 L12.5 26 H19.5 Z' fill='%23E65F2B'/></svg>">
+  <title>Campelo · Campsite bookings and guest register</title>
+  <meta name="description" content="A booking page and guest register built only for campsites. Guests ask for a stand, you approve it, and they pay you directly.">
+  <link rel="icon" href="assets/favicon.svg?v=dev" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png?v=dev">
+  <meta name="theme-color" content="#1B4332">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600;700&display=swap">
   <link rel="stylesheet" href="css/styles.css?v=dev">
 </head>
-<body>
+<body class="landing">
   <div class="demo-banner">Proof of concept. Data stays in this browser, and no payments are taken.</div>
-  <section class="landing-hero">
-    <div id="scene"></div>
-    <div class="copy">
-      <h1>Bookings and the visitor register, <em>sorted</em>.</h1>
-      <p>Happy Campers runs the admin side of campsites, cabins and lodges: who's booked, who's on site, and who stayed. Payments stay with whatever you already use.</p>
-      <div class="actions hero-actions">
-        <a class="btn cta" href="find.html">Find a campsite</a>
-        <a class="btn ghost" href="manager.html">Open the manager console</a>
+  <header class="topbar">
+    <a class="brand" href="index.html" aria-label="Campelo home"><span id="logo"></span></a>
+    <nav>
+      <a href="#how">How it works</a>
+      <a href="#price">Price</a>
+      <a href="#questions">Questions</a>
+      <a href="find.html">Find a campsite</a>
+      <a href="manager.html">Manager console</a>
+    </nav>
+  </header>
+  <main>
+    <section class="landing-hero">
+      <div id="scene"></div>
+      <div class="copy">
+        <h1><span>Less admin.</span> <span>More hellos.</span></h1>
+        <p>A booking page and guest register built only for campsites. Guests ask for a stand, you approve it, and they pay you directly.</p>
+        <div class="actions hero-actions">
+          <a class="btn cta" href="find.html">Find a campsite</a>
+          <a class="btn ghost" href="manager.html">Open the manager console</a>
+        </div>
       </div>
+    </section>
+    <section class="band portals" aria-label="Choose where to start">
+      <div class="portal guest">
+        <span class="who">For campers</span>
+        <h2>Find and book a stay</h2>
+        <ul>
+          <li>See campsites by drive time from where you are</li>
+          <li>Pick your dates, then your spot on the site map</li>
+          <li>Add everyone's cars once, and check in online</li>
+        </ul>
+        <a class="btn cta" href="find.html">Find a campsite</a>
+      </div>
+      <div class="portal staff">
+        <span class="who">For campsite owners</span>
+        <h2>Run your campsite</h2>
+        <ul>
+          <li>Today's arrivals, departures and requests on one screen</li>
+          <li>A calendar of every stand, with drag to move a booking</li>
+          <li>Find any guest, booking or number plate in seconds</li>
+        </ul>
+        <a class="btn cta" href="manager.html">Open the manager console</a>
+      </div>
+    </section>
+    <section class="band" id="how">
+      <h2>From hello to all booked</h2>
+      <ol class="flow">
+        <li style="--bar:var(--sun)"><h3>Guest asks</h3><p>They choose dates and a stand, and add the group and the cars.</p></li>
+        <li style="--bar:var(--ember-bright)"><h3>You approve</h3><p>The dates are held while you decide. Or let bookings confirm on their own.</p></li>
+        <li style="--bar:var(--lake)"><h3>They pay you</h3><p>However you take payment now. The money never comes through us.</p></li>
+        <li style="--bar:var(--pine-800)"><h3>You say hello</h3><p>Check in each car as it arrives. Your guest register stays up to date.</p></li>
+      </ol>
+    </section>
+    <section class="band price" id="price">
+      <h2>One price, and no commission</h2>
+      <div class="price-cards">
+        <div><div class="n">Free</div><h3>Up to 20 campers</h3><p>Booking page, calendar and guest register.</p></div>
+        <div><div class="n">R300 a month</div><h3>More than 20 campers</h3><p>The same price whether you're full or empty.</p></div>
+      </div>
+      <p>Size is the most campers your site can hold, not how many are booked.</p>
+    </section>
+    <section class="band" id="questions">
+      <h2>What owners ask first</h2>
+      <div class="asks">
+        <div><h3>Do you hold my money?</h3><p>No. Guests pay you directly. We never receive or hold guest money.</p></div>
+        <div><h3>Can I keep my other listings?</h3><p>Yes. Campelo works alongside them, and bookings on your own page carry no commission.</p></div>
+        <div><h3>How does this demo work?</h3><p>Everything is saved in your browser. Book on the guest site, then open the manager console to see it arrive. Reset it in <a href="manager.html#settings">Settings</a>.</p></div>
+      </div>
+    </section>
+  </main>
+  <footer class="band closing">
+    <h2>Say hello to your next campsite</h2>
+    <div class="actions">
+      <a class="btn cta" href="find.html">Find a campsite</a>
+      <a class="btn ghost" href="manager.html">Open the manager console</a>
     </div>
-  </section>
-  <section class="portals">
-    <a class="portal guest" href="find.html">
-      <span class="kicker">For guests</span>
-      <h2>Find and book a stay</h2>
-      <p class="muted">Find campsites by drive time from where you are, then book.</p>
-      <ul>
-        <li>Choose your starting point and a drive-time range, closest first</li>
-        <li>Search by date and party size, then pick a pitch on the site map</li>
-        <li>Register the party and vehicle once, with ID left until check-in</li>
-        <li>Look up a booking, check in online, or cancel</li>
-      </ul>
-      <span class="btn cta">Find a campsite</span>
-    </a>
-    <a class="portal staff" href="manager.html">
-      <span class="kicker">For campsite staff</span>
-      <h2>Run the site</h2>
-      <p class="muted">The console reception uses through the day.</p>
-      <ul>
-        <li>Today's arrivals, departures and approvals on one screen</li>
-        <li>A calendar of every site, with drag to move a booking</li>
-        <li>Find any guest, booking or number plate from the top bar</li>
-        <li>Visitor register with export and erasure</li>
-      </ul>
-      <span class="btn">Open the manager console</span>
-    </a>
-  </section>
-  <div class="wrap how">
-    <h3>How the demo works</h3>
-    <p class="muted">Both halves share one database in your browser. Make a booking on the guest site, then open the manager console and it will be on today's board or the calendar. You can reset the sample data from <a href="manager.html#settings">Manager → Settings</a>.</p>
-  </div>
-  <footer class="foot">Happy Campers POC · static site on GitHub Pages · <a href="admin.html">Owners' admin</a></footer>
+    <div class="landing-foot"><span id="footLogo"></span><span>Proof of concept · <a href="admin.html">Owners' admin</a></span></div>
+  </footer>
   <script src="js/art.js?v=dev"></script>
   <script src="js/store.js?v=dev"></script>
   <script src="js/usage.js?v=dev"></script>
   <script>
+    document.getElementById('logo').innerHTML = HC_ART.logo();
+    document.getElementById('footLogo').innerHTML = HC_ART.logo();
     document.getElementById('scene').innerHTML = HC_ART.scene();
+    HC_ART.mobileNav();
     HC_ART.animateScene(document.querySelector('.landing-hero'));
-    HC_ART.reveal('.portal, .wrap.how');
+    HC_ART.reveal('.portal, .flow li, .price-cards > div, .asks > div');
     HC_USAGE.page('home');
   </script>
 </body>

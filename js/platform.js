@@ -1,8 +1,8 @@
 /*
- * Data for the owners' admin section: every campsite on Happy Campers, how far each
+ * Data for the owners' admin section: every campsite on Campelo, how far each
  * one is through onboarding, and bookings and visits across all of them.
  *
- * Happy Campers, the demo campsite, comes from the real demo data in store.js. The
+ * Small Field Camp, the demo campsite, comes from the real demo data in store.js. The
  * other campsites are made up, and so are their bookings and visits. Never put real
  * prospects in here: this file is public.
  *
@@ -83,7 +83,7 @@ const HC_PLATFORM = (() => {
     if (running(c)) c.startedOn ||= HC.today();
   }
 
-  /** Was the campsite using Happy Campers (or paying for it) on a date? */
+  /** Was the campsite using Campelo (or paying for it) on a date? */
   const wasRunning = (c, day) => {
     const from = c.dates.pilot || c.dates.live;
     return !!from && from <= day && !(c.dates.closed <= day);
@@ -120,7 +120,7 @@ const HC_PLATFORM = (() => {
             : arrive < t ? 'checked_in'
               : x < 0.3 && source === 'online' && made >= HC.addDays(t, -2) ? 'pending' : 'confirmed';
         list.push({
-          ref: `HC-${((hash(c.id + made + i) >>> 0) % 33554432).toString(32).toUpperCase().padStart(5, '0')}`,
+          ref: `CP-${((hash(c.id + made + i) >>> 0) % 33554432).toString(32).toUpperCase().padStart(5, '0')}`,
           campsite: c.id, made, arrive, depart, people: 1 + Math.floor(r() * 5), status, source,
         });
       }

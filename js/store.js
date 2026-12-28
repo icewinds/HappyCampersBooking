@@ -1,5 +1,5 @@
 /*
- * Happy Campers demo data layer.
+ * Campelo demo data layer.
  *
  * This proof of concept has no server: everything lives in the browser's
  * localStorage under one key, so the guest site and the manager console
@@ -7,6 +7,7 @@
  * is the seam where calls to a backend API would go.
  */
 const HC = (() => {
+  // Storage keys keep the product's old name, so data already saved in a browser still loads.
   const KEY = 'happy-campers-demo-v1';
   const SESSION_KEY = 'happy-campers-demo-account'; // id of the signed-in guest account
 
@@ -36,7 +37,7 @@ const HC = (() => {
     const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
     let ref;
     do {
-      ref = 'HC-' + Array.from({ length: 5 }, () => chars[Math.floor(Math.random() * chars.length)]).join('');
+      ref = 'CP-' + Array.from({ length: 5 }, () => chars[Math.floor(Math.random() * chars.length)]).join('');
     } while (db.bookings.some((b) => b.ref === ref));
     return ref;
   };
@@ -80,7 +81,7 @@ const HC = (() => {
   // Settings added after the first release; merged into older saved data on load.
   const SETTINGS_EXTRA = {
     phone: '+27 21 555 0199',
-    email: 'stay@happycampers.example',
+    email: 'stay@smallfield.example',
     address: 'River Road, Swellendam, Western Cape',
     cancellationPolicy: 'Free cancellation online until the day before arrival.',
     petPolicy: 'Dogs welcome on tent and RV sites and in the Lakeside Lodge. Keep them on a lead.',
@@ -175,7 +176,7 @@ const HC = (() => {
         const vehicles = seedVehicles(g, adults, status, arrive, bookings.length, showGroup);
         bookings.push({
           id: `b${bookings.length + 1}`,
-          ref: `HC-${(10000 + bookings.length * 7919).toString(36).toUpperCase().slice(-5)}`,
+          ref: `CP-${(10000 + bookings.length * 7919).toString(36).toUpperCase().slice(-5)}`,
           siteId: s.id, guestId: g.id, arrive, depart, adults, children,
           pets: r() > 0.8 ? 1 : 0,
           party: [],
@@ -198,7 +199,7 @@ const HC = (() => {
     const db = {
       version: 1,
       settings: {
-        name: 'Happy Campers',
+        name: 'Small Field Camp',
         currency: 'R',
         tagline: 'Riverside camping, cabins & lodges',
         checkInTime: '14:00',
@@ -268,6 +269,9 @@ const HC = (() => {
   }
   function migrate(db) {
     db.settings = { ...SETTINGS_EXTRA, ...db.settings };
+    // The demo campsite had the product's old name. Leave a name the visitor chose alone.
+    if (db.settings.name === 'Happy Campers') db.settings.name = 'Small Field Camp';
+    if (db.settings.email === 'stay@happycampers.example') db.settings.email = SETTINGS_EXTRA.email;
     db.sites.forEach((x) => {
       if (x.description === undefined) x.description = SITE_DESCRIPTIONS[x.type] || '';
       if (x.photo === undefined) x.photo = '';
